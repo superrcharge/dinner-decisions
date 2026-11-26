@@ -1415,17 +1415,17 @@
     text-underline-offset: 2px;
   }
 
-  .wm-where { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
-  .wm-where-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-  .wm-where-name { font-weight: 600; color: var(--ink); }
-  .wm-where-addr { font-size: 13px; }
-  .wm-where .link-btn { flex: none; margin-top: 1px; }
+  .store-where { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+  .store-where-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+  .store-where-name { font-weight: 600; color: var(--ink); }
+  .store-where-addr { font-size: 13px; }
+  .store-where .link-btn { flex: none; margin-top: 1px; }
 
-  .wm-stores { display: flex; flex-direction: column; gap: 6px; padding: 6px 12px 8px; }
-  .wm-stores:empty { display: none; }
+  .store-picks { display: flex; flex-direction: column; gap: 6px; padding: 6px 12px 8px; }
+  .store-picks:empty { display: none; }
 
-  .wm-store,
-  .wm-option {
+  .store-pick,
+  .store-option {
     font: inherit;
     text-align: left;
     color: var(--ink);
@@ -1435,16 +1435,19 @@
     cursor: pointer;
   }
 
-  .wm-store { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; }
-  .wm-store:hover,
-  .wm-option:hover { border-color: var(--accent); }
-  .wm-store-name { font-weight: 600; font-size: 15px; }
-  .wm-store-addr { font-size: 13px; color: var(--ink-muted); }
+  .store-pick { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; }
+  .store-pick:hover,
+  .store-option:hover { border-color: var(--accent); }
+  .store-pick-name { font-weight: 600; font-size: 15px; }
+  .store-pick-addr { font-size: 13px; color: var(--ink-muted); }
+  .store-picks.is-saving { opacity: .6; pointer-events: none; }
+
+  .store-none .btn { flex: 1; }
 
   .dialog-tall > .menu-note,
   .dialog-tall > .menu-error { flex: none; }
 
-  .dialog-tall .wm-body {
+  .dialog-tall .store-body {
     flex: 1 1 auto;
     min-height: 0;
     overflow-y: auto;
@@ -1454,53 +1457,62 @@
     padding: 2px 8px;
   }
 
-  .wm-wait { color: var(--ink-muted); font-size: 14px; text-align: center; margin: 0; padding: 18px 4px; }
+  .store-wait { color: var(--ink-muted); font-size: 14px; text-align: center; margin: 0; padding: 18px 4px; }
 
-  .wm-item { padding: 10px 0; border-bottom: 1px solid var(--line); }
-  .wm-item:last-child { border-bottom: 0; }
+  .store-item { padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .store-item:last-child { border-bottom: 0; }
 
-  .wm-row { display: flex; align-items: center; gap: 10px; }
+  .store-row { display: flex; align-items: center; gap: 10px; }
 
-  .wm-img {
+  .store-img {
     flex: none;
     width: 44px;
     height: 44px;
     border-radius: 8px;
+    /* The whole photo, never cropped: it sits inside the rounded corners. */
+    box-sizing: border-box;
+    padding: 3px;
     object-fit: contain;
     background: #fff;
     border: 1px solid var(--line);
   }
 
-  .wm-img-none { background: var(--surface-sunk); }
+  .store-img-none { background: var(--surface-sunk); }
 
-  .wm-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .store-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 
-  .wm-name {
+  .store-name {
     font-size: 14px;
     line-height: 1.3;
     overflow-wrap: anywhere;
+  }
+
+  /* Long names are cut at two lines only where the store allows it. The
+     Kroger family asks for its product names in full. */
+  .store-clamp .store-name {
     display: -webkit-box;
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
     overflow: hidden;
   }
 
-  .wm-price { font-size: 13px; font-weight: 600; color: var(--ink-muted); }
-  .wm-for { font-size: 12px; color: var(--ink-faint); margin: 3px 0 0 54px; }
-  .wm-item.is-off .wm-name { color: var(--ink-muted); }
+  .store-price { font-size: 13px; font-weight: 600; color: var(--ink-muted); }
+  .store-for { font-size: 12px; color: var(--ink-faint); margin: 3px 0 0 54px; }
+  .store-item.is-off .store-name { color: var(--ink-muted); }
 
-  .wm-options { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 0 54px; }
-  .wm-option { display: flex; align-items: center; gap: 10px; padding: 6px 8px; }
-  .wm-option[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
-  .wm-skip { justify-content: center; font-size: 13px; color: var(--ink-muted); padding: 10px 8px; }
+  .store-options { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 0 54px; }
+  .store-option { display: flex; align-items: center; gap: 10px; padding: 6px 8px; }
+  .store-option[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+  .store-skip { justify-content: center; font-size: 13px; color: var(--ink-muted); padding: 10px 8px; }
 
-  .wm-missing { padding: 12px 0 6px; }
-  .wm-missing .eyebrow { margin: 0; }
-  .wm-missing p:last-child { font-size: 14px; margin: 4px 0 0; }
+  .store-missing { padding: 12px 0 6px; }
+  .store-missing .eyebrow { margin: 0; }
+  .store-missing p:last-child { font-size: 14px; margin: 4px 0 0; }
 
-  .wm-foot { flex: none; padding-top: 10px; }
-  .wm-foot:empty { display: none; }
-  .wm-fine { font-size: 12px; color: var(--ink-faint); text-align: center; line-height: 1.4; margin: 0; }
+  .store-foot { flex: none; padding-top: 10px; }
+  .store-foot:empty { display: none; }
+  .store-fine { font-size: 12px; color: var(--ink-faint); text-align: center; line-height: 1.4; margin: 0; }
+  .store-done { font-size: 15px; font-weight: 600; color: var(--accent); text-align: center; line-height: 1.4; margin: 0; }
 
   /* ---------- printed shopping list ---------- */
 
@@ -1732,7 +1744,8 @@
     pendingPicks: {},   // person id -> picks tapped but not yet written
     openMeals: {},      // meal ids whose ingredient panel is expanded, in Manage
     plus: null,         // billing/plan: { status } while the family has Easy Mode
-    store: null,        // store/walmart: the family's Walmart, once picked
+    store: null,        // store/choice: the family's store, once picked
+    storeLink: null,    // store/kroger: { linked } while the family is signed in to its store account
     sheetOpen: false
   };
 
@@ -2484,7 +2497,7 @@
 
     var actions = items.length
       ? '<div class="head-actions">' +
-        (hasPlus() ? '<button class="icon-btn" id="storeBuy" type="button" aria-label="Send the shopping list to Walmart" title="Walmart">' + ICON_CART + "</button>" : "") +
+        (hasPlus() ? '<button class="icon-btn" id="storeBuy" type="button" aria-label="Send the shopping list to a store" title="Send to a store">' + ICON_CART + "</button>" : "") +
         '<button class="icon-btn" id="printBuy" type="button" aria-label="Print the shopping list" title="Print">' + ICON_PRINT + "</button>" +
         '<button class="icon-btn" id="shareBuy" type="button" aria-label="Share the shopping list" title="Share">' + ICON_SHARE + "</button>" +
         "</div>"
@@ -3630,9 +3643,9 @@
     var refs = [];
     var code = "";
 
-    // The family's Walmart is one known document, deleted by name: the rules
+    // The family's store is one known document, deleted by name: the rules
     // allow reading it, not listing the collection it sits in.
-    refs.push(root.collection("store").doc("walmart"));
+    refs.push(root.collection("store").doc("choice"));
 
     var reads = ["meals", "suggestions", "people", "votes", "weeks", "members", "matches"].map(function (c) {
       return serverGet(root.collection(c)).then(function (snap) {
@@ -3665,6 +3678,9 @@
       if (STRONG_CODE.test(code)) b.delete(db.collection("invites").doc(code));
       b.delete(root.collection("private").doc("join"));
       b.delete(root.collection("billing").doc("plan"));
+      // Server-written, so a phone may delete it only in this last batch.
+      // The server deletes the store tokens themselves (familyDeleted).
+      b.delete(root.collection("store").doc("kroger"));
       b.delete(root);
       b.delete(root.collection("members").doc(uid));
       return withTimeout(b.commit());
@@ -3792,10 +3808,10 @@
   /* ---------------- Dinner Decisions: Easy Mode ---------------- */
 
   // Easy Mode, the paid tier ("plus" in the code and the database), sends
-  // the week's list to a Walmart cart, for pickup or delivery.
-  // During the beta a family turns it on in Manage. Whether a family has
-  // Easy Mode is decided by the server (billing/plan), never by a phone, and the
-  // Walmart lookups run on the server because they are signed with a key
+  // the week's list to the family's grocery store cart, for pickup or
+  // delivery. During the beta a family turns it on in Manage. Whether a
+  // family has Easy Mode is decided by the server (billing/plan), never by a
+  // phone, and every store lookup runs on the server because it needs keys
   // the page must not hold. The list is only shown on Manage phones, so the
   // cart button is too.
 
@@ -3825,22 +3841,29 @@
     if (el) el.textContent = text || "";
   }
 
-  // Redrawn only when Easy Mode turns on or off, so a reply arriving mid-tap
-  // does not wipe a button's busy label or an error.
+  // Redrawn only when Easy Mode turns on or off, or the family signs in to or
+  // out of its store account, so a reply arriving mid-tap does not wipe a
+  // button's busy label or an error.
   var plusShown = null;
 
   function renderPlus() {
     var box = $("plusBox");
     if (!box) return;
     var on = hasPlus();
-    if (plusShown === on && box.innerHTML) return;
-    plusShown = on;
+    var shown = on + "|" + (on && storeLinked());
+    if (plusShown === shown && box.innerHTML) return;
+    plusShown = shown;
     box.innerHTML = on
       ? '<div class="rows"><div class="row"><div class="row-name">Easy Mode <span class="row-sub">on</span></div>' +
-        '<div class="row-actions"><button class="btn btn-quiet btn-tiny" id="plusLeave" type="button">Leave Easy Mode</button></div></div></div>' +
+        '<div class="row-actions"><button class="btn btn-quiet btn-tiny" id="plusLeave" type="button">Leave Easy Mode</button></div></div>' +
+        (storeLinked()
+          ? '<div class="row"><div class="row-name">Store account <span class="row-sub">signed in</span></div>' +
+            '<div class="row-actions"><button class="btn btn-quiet btn-tiny" id="storeSignOut" type="button">Sign Out</button></div></div>'
+          : "") +
+        "</div>" +
         '<p class="hint plus-hint">The cart button is on the Shopping tab, beside Print and Share.</p>' +
         '<div class="plus-error" id="plusError" role="alert"></div>'
-      : '<p class="hint">Send the week&rsquo;s shopping list straight to a Walmart cart, for pickup or delivery. Free while it&rsquo;s being tested.</p>' +
+      : '<p class="hint">Send the week&rsquo;s shopping list straight to your grocery store&rsquo;s cart, for pickup or delivery. Free while it&rsquo;s being tested.</p>' +
         '<button class="btn btn-primary" id="plusJoin" type="button">Try Easy Mode</button>' +
         '<div class="plus-error" id="plusError" role="alert"></div>';
   }
@@ -3863,7 +3886,7 @@
   function openLeavePlus() {
     openDialog("Leave Easy Mode",
       '<h2 class="dialog-title">Leave Easy Mode?</h2>' +
-      '<div class="menu-note">The cart button goes away. Your Walmart store and the products you picked are kept, in case you come back.</div>' +
+      '<div class="menu-note">The cart button goes away, and you&rsquo;re signed out of your store account. Your store is kept, in case you come back.</div>' +
       '<div class="menu-stack"><button class="btn btn-primary" id="plusLeaveGo" type="button">Leave Easy Mode</button></div>' +
       errorLine() + cancelRow());
   }
@@ -3880,100 +3903,170 @@
     });
   }
 
-  /* ---- picking the family's Walmart ---- */
+  /* ---- the store sheet ---- */
 
-  // What the Walmart sheet is showing: the list's items with their product
-  // choices, which one is picked for each, and which item is opened up to
-  // choose a different product.
-  var WM = { items: [], pick: {}, open: null, loading: false, stores: [] };
+  // One sheet for every retailer: a ZIP code, the stores near it that the
+  // list can be sent to, the list matched to products at the chosen store,
+  // and the send. The server says how each store takes a list (store.mode):
+  //   link     the products open as a cart link on the store's site (Walmart)
+  //   account  the family signs in to its store account once, and the server
+  //            adds the products to that cart (the Kroger family of chains:
+  //            Kroger, Harris Teeter, Ralphs and the rest, each by its own name)
+  //
+  // What the sheet is showing: the store as the server described it, the
+  // list's items with their product choices, which one is picked for each,
+  // and which item is opened up to choose a different product. It lasts only
+  // while the page is open; a Kroger-family store's products are never kept.
+  var SEND = { store: null, hint: null, items: [], pick: {}, open: null, stores: [], zip: "", saving: false, signIn: "", added: 0, load: 0 };
 
-  function openWalmart() {
+  function openStore() {
     if (!hasPlus()) return;
     if (!S.store) return openStorePicker();
-    openWalmartList();
+    openStoreList(S.store.name ? { name: S.store.name, address: S.store.address } : null);
   }
 
   function openStorePicker() {
-    WM.stores = [];
-    openDialog("Your Walmart",
-      '<div class="dialog-head"><h2 class="dialog-title">Your Walmart</h2>' + closeX() + "</div>" +
-      '<div class="menu-note">Pick the store you shop at. Your list goes into your Walmart cart for that store.</div>' +
+    SEND.stores = [];
+    SEND.saving = false;
+    openDialog("Your Store",
+      '<div class="dialog-head"><h2 class="dialog-title">Your Store</h2>' + closeX() + "</div>" +
+      '<div class="menu-note">Pick the store you shop at. Your list goes into your cart there.</div>' +
       '<div class="menu-stack"><div class="btn-row">' +
-      '<input type="text" id="wmZip" inputmode="numeric" autocomplete="postal-code" maxlength="5" placeholder="ZIP code" value="' + esc(S.store ? S.store.zip : "") + '">' +
-      '<button class="btn btn-primary" id="wmFind" type="button">Find Stores</button>' +
+      '<input type="text" id="storeZip" inputmode="numeric" autocomplete="postal-code" maxlength="5" placeholder="ZIP code" value="' + esc(SEND.zip || (S.store ? S.store.zip : "")) + '">' +
+      '<button class="btn btn-primary" id="storeFind" type="button">Find Stores</button>' +
       "</div></div>" +
-      '<div class="wm-stores" id="wmStores"></div>' +
-      errorLine() + cancelRow(), "wmZip");
+      '<div class="store-picks" id="storeList"></div>' +
+      '<div class="store-none" id="storeNone" hidden></div>' +
+      errorLine() + cancelRow(), "storeZip");
   }
 
   function findStores() {
-    var zip = ($("wmZip") || {}).value || "";
+    var zip = ($("storeZip") || {}).value || "";
     zip = zip.replace(/\D/g, "");
     if (!/^\d{5}$/.test(zip)) return dialogError("Type a 5-digit ZIP code.");
-    if (!$("wmFind") || $("wmFind").disabled) return;
+    if (!$("storeFind") || $("storeFind").disabled) return;
     dialogError("");
-    busy("wmFind", true, "Finding…");
-    callable("walmartStores")({ hid: S.hid, zip: zip }).then(function (r) {
-      busy("wmFind", false);
-      WM.stores = (r.data && r.data.stores) || [];
-      var box = $("wmStores");
-      if (!box) return;
-      if (!WM.stores.length) {
-        box.innerHTML = "";
-        return dialogError("No Walmart stores found near " + zip + ".");
-      }
-      box.innerHTML = WM.stores.map(function (s, i) {
-        return '<button class="wm-store" type="button" data-wmstore="' + i + '">' +
-          '<span class="wm-store-name">' + esc(s.name) + "</span>" +
-          '<span class="wm-store-addr">' + esc(s.address) + "</span></button>";
+    busy("storeFind", true, "Finding…");
+    callable("storeFind")({ hid: S.hid, zip: zip }).then(function (r) {
+      busy("storeFind", false);
+      SEND.stores = (r.data && r.data.stores) || [];
+      SEND.zip = zip;
+      var box = $("storeList");
+      var none = $("storeNone");
+      if (!box || !none) return;
+      box.classList.remove("is-saving");
+      none.hidden = !!SEND.stores.length;
+      // Nothing reachable here yet: say so, and offer what always works.
+      none.innerHTML = SEND.stores.length ? "" :
+        '<div class="menu-note">Dinner Decisions can&rsquo;t send a list to a store near ' + esc(zip) + " yet. You can still share or print your list.</div>" +
+        '<div class="menu-stack"><div class="btn-row">' +
+        '<button class="btn btn-quiet" id="storeShare" type="button">Share List</button>' +
+        '<button class="btn btn-quiet" id="storePrint" type="button">Print List</button>' +
+        "</div></div>";
+      box.innerHTML = SEND.stores.map(function (s, i) {
+        return '<button class="store-pick" type="button" data-pickstore="' + i + '">' +
+          '<span class="store-pick-name">' + esc(s.name) + "</span>" +
+          '<span class="store-pick-addr">' + esc(s.address) + "</span></button>";
       }).join("");
     }, function (e) {
       console.warn("stores failed", e);
-      busy("wmFind", false);
+      busy("storeFind", false);
       dialogError(callText(e));
     });
   }
 
-  function chooseStore(i) {
-    var s = WM.stores[i];
-    if (!s) return;
-    var doc = { storeId: s.id, name: s.name, address: s.address, zip: s.zip, updatedAt: nowIso() };
-    S.store = doc;
-    S.db.collection("households").doc(S.hid).collection("store").doc("walmart").set(doc)
-      .catch(function (e) { console.warn("store save failed", e); });
-    WM.items = [];
-    openWalmartList();
+  // Where no store can be reached: the list as text, as the Share button
+  // beside it does. Where there is no share sheet the text is copied and
+  // the button says so.
+  function shareList() {
+    var text = buyText();
+    if (navigator.share) {
+      navigator.share({ title: "Shopping list", text: text }).catch(function () {});
+      return;
+    }
+    copyText(text).then(function () {
+      var b = $("storeShare");
+      if (!b) return;
+      b.textContent = "Copied";
+      setTimeout(function () { if ($("storeShare")) $("storeShare").textContent = "Share List"; }, 1800);
+    }, function () {});
   }
 
-  /* ---- the list, matched to Walmart products ---- */
+  function chooseStore(i) {
+    var s = SEND.stores[i];
+    if (!s || SEND.saving) return;
+    // A Kroger-family store is kept as its id alone: Kroger does not allow
+    // storing where a shopper is, so its name is asked for each time.
+    var doc = s.provider === "walmart"
+      ? { provider: "walmart", storeId: s.id, name: s.name, address: s.address, zip: s.zip || SEND.zip, updatedAt: nowIso() }
+      : { provider: s.provider, storeId: s.id, updatedAt: nowIso() };
+    SEND.saving = true;
+    dialogError("");
+    var box = $("storeList");
+    if (box) box.classList.add("is-saving");
+    // The server reads the choice back to match the list, so it is saved first.
+    withTimeout(S.db.collection("households").doc(S.hid).collection("store").doc("choice").set(doc)).then(function () {
+      SEND.saving = false;
+      S.store = { provider: doc.provider, storeId: doc.storeId, name: doc.name || "", address: doc.address || "", zip: doc.zip || "" };
+      openStoreList({ name: s.name, address: s.address });
+    }, function (e) {
+      console.warn("store save failed", e);
+      SEND.saving = false;
+      if (box) box.classList.remove("is-saving");
+      dialogError(failText(e));
+    });
+  }
 
-  function openWalmartList() {
-    WM.open = null;
-    openDialog("Send to Walmart",
-      '<div class="dialog-head"><h2 class="dialog-title">Send to Walmart</h2>' + closeX() + "</div>" +
-      '<div class="menu-note wm-where"><span class="wm-where-text"><span class="wm-where-name">' + esc(S.store.name) + "</span>" +
-      (S.store.address ? '<span class="wm-where-addr">' + esc(S.store.address) + "</span>" : "") + "</span>" +
-      '<button class="link-btn" id="wmChangeStore" type="button">Change Store</button></div>' +
-      '<div class="wm-body" id="wmBody"><p class="wm-wait">Finding your items at Walmart&hellip;</p></div>' +
-      '<div class="menu-stack wm-foot" id="wmFoot"></div>' +
+  /* ---- the list, matched to the store's products ---- */
+
+  function openStoreList(hint) {
+    SEND.store = null;
+    SEND.hint = hint;
+    SEND.items = [];
+    SEND.pick = {};
+    SEND.open = null;
+    SEND.signIn = "";
+    SEND.added = 0;
+    openDialog("Send your list to a store",
+      '<div class="dialog-head"><h2 class="dialog-title" id="storeTitle">Send Your List</h2>' + closeX() + "</div>" +
+      '<div class="menu-note store-where" id="storeWhere"></div>' +
+      '<div class="store-body" id="storeBody"><p class="store-wait">Finding your items&hellip;</p></div>' +
+      '<div class="menu-stack store-foot" id="storeFoot"></div>' +
       errorLine() + cancelRow("Done"), null, "dialog-tall");
+    drawWhere();
     loadMatches();
+  }
+
+  // The store, by the name its own chain gives it.
+  function drawWhere() {
+    var el = $("storeWhere");
+    if (!el) return;
+    var at = SEND.store || SEND.hint || {};
+    el.innerHTML = '<span class="store-where-text">' +
+      (at.name ? '<span class="store-where-name">' + esc(at.name) + "</span>" : "") +
+      (at.address ? '<span class="store-where-addr">' + esc(at.address) + "</span>" : "") + "</span>" +
+      '<button class="link-btn" id="storeChange" type="button">Change Store</button>';
+    if (SEND.store && $("storeTitle")) $("storeTitle").textContent = "Send to " + SEND.store.chainName;
   }
 
   function loadMatches() {
     var names = buyList().map(function (it) { return it.name; });
     if (!names.length) return closeSheet();
-    WM.loading = true;
-    callable("walmartMatch", 100000)({ hid: S.hid, items: names }).then(function (r) {
-      WM.loading = false;
-      WM.items = (r.data && r.data.items) || [];
-      WM.pick = {};
-      WM.items.forEach(function (it) { WM.pick[it.key] = it.options.length ? 0 : -1; });
+    var mine = ++SEND.load;
+    callable("storeMatch", 100000)({ hid: S.hid, items: names }).then(function (r) {
+      if (mine !== SEND.load || !$("storeBody")) return;
+      var d = r.data || {};
+      if (!d.store || !d.store.chainName) throw new Error("no store in the answer");
+      SEND.store = d.store;
+      SEND.items = d.items || [];
+      SEND.pick = {};
+      SEND.items.forEach(function (it) { SEND.pick[it.key] = it.options.length ? 0 : -1; });
+      drawWhere();
       drawMatches();
-    }, function (e) {
+    }).catch(function (e) {
+      if (mine !== SEND.load) return;
       console.warn("match failed", e);
-      WM.loading = false;
-      var body = $("wmBody");
+      var body = $("storeBody");
       if (body) body.innerHTML = "";
       dialogError(callText(e));
     });
@@ -3983,82 +4076,133 @@
     return typeof n === "number" ? "$" + n.toFixed(2) : "";
   }
 
+  // A product as the store names it, with its photo whole and its price and
+  // size as the store gave them.
   function productLine(p, cls) {
+    var facts = [money(p.price), esc(p.size || "")].filter(Boolean).join(" &middot; ");
     return (p.image
-      ? '<img class="wm-img" src="' + esc(p.image) + '" alt="" width="44" height="44" loading="lazy" referrerpolicy="no-referrer">'
-      : '<span class="wm-img wm-img-none" aria-hidden="true"></span>') +
-      '<span class="' + cls + '"><span class="wm-name">' + esc(p.name) + "</span>" +
-      (p.price != null ? '<span class="wm-price">' + money(p.price) + "</span>" : "") + "</span>";
+      ? '<img class="store-img" src="' + esc(p.image) + '" alt="" width="44" height="44" loading="lazy" referrerpolicy="no-referrer">'
+      : '<span class="store-img store-img-none" aria-hidden="true"></span>') +
+      '<span class="' + cls + '"><span class="store-name">' + esc(p.name) + "</span>" +
+      (facts ? '<span class="store-price">' + facts + "</span>" : "") + "</span>";
   }
 
   function drawMatches() {
-    var body = $("wmBody");
-    if (!body) return;
-    var found = WM.items.filter(function (it) { return it.options.length; });
-    var missing = WM.items.filter(function (it) { return !it.options.length; });
+    var body = $("storeBody");
+    if (!body || !SEND.store) return;
+    var found = SEND.items.filter(function (it) { return it.options.length; });
+    var missing = SEND.items.filter(function (it) { return !it.options.length; });
 
+    // A store that asks for its product names in full gets them in full.
+    body.className = "store-body" + (SEND.store.mode === "link" ? " store-clamp" : "");
     body.innerHTML = found.map(function (it) {
-      var i = WM.pick[it.key];
+      var i = SEND.pick[it.key];
       var p = i >= 0 ? it.options[i] : null;
-      var open = WM.open === it.key;
-      return '<div class="wm-item' + (p ? "" : " is-off") + '" data-wmrow="' + esc(it.key) + '">' +
-        '<div class="wm-row">' +
-        (p ? productLine(p, "wm-text") : '<span class="wm-img wm-img-none" aria-hidden="true"></span><span class="wm-text"><span class="wm-name">Left off the cart</span></span>') +
-        '<button class="btn btn-quiet btn-tiny" type="button" data-wmchange="' + esc(it.key) + '" aria-expanded="' + open + '">' + (open ? "Close" : "Change") + "</button>" +
+      var open = SEND.open === it.key;
+      return '<div class="store-item' + (p ? "" : " is-off") + '" data-storerow="' + esc(it.key) + '">' +
+        '<div class="store-row">' +
+        (p ? productLine(p, "store-text") : '<span class="store-img store-img-none" aria-hidden="true"></span><span class="store-text"><span class="store-name">Left off the cart</span></span>') +
+        '<button class="btn btn-quiet btn-tiny" type="button" data-storechange="' + esc(it.key) + '" aria-expanded="' + open + '">' + (open ? "Close" : "Change") + "</button>" +
         "</div>" +
-        '<div class="wm-for">For ' + esc(it.name) + "</div>" +
+        '<div class="store-for">For ' + esc(it.name) + "</div>" +
         (open ? optionsFor(it) : "") +
         "</div>";
     }).join("") +
     (missing.length
-      ? '<div class="wm-missing"><p class="eyebrow">Add these yourself</p><p>' +
+      ? '<div class="store-missing"><p class="eyebrow">Add these yourself</p><p>' +
         missing.map(function (it) { return esc(it.name); }).join(", ") +
         "</p></div>"
       : "");
+    drawFoot();
+  }
 
-    var count = found.filter(function (it) { return WM.pick[it.key] >= 0; }).length;
-    var foot = $("wmFoot");
-    if (!foot) return;
-    foot.innerHTML = count
-      ? '<a class="btn btn-primary" id="wmCart" href="' + esc(cartUrl()) + '" target="_blank" rel="noopener">Open Walmart Cart</a>' +
-        '<p class="wm-fine">' + count + (count === 1 ? " item goes" : " items go") + " into your cart. Walmart checks prices and stock for your store before you pay.</p>"
-      : "";
+  function pickedIds() {
+    var ids = [];
+    SEND.items.forEach(function (it) {
+      var p = it.options[SEND.pick[it.key]];
+      if (p) ids.push(p.id);
+    });
+    return ids;
+  }
+
+  function storeLinked() {
+    return !!S.storeLink && S.storeLink.linked;
+  }
+
+  // The send, which depends on how the store takes a list and, for a store
+  // with an account, on where the family is: not signed in, about to sign
+  // in, ready to add, or done.
+  function drawFoot() {
+    var foot = $("storeFoot");
+    if (!foot || !SEND.store) return;
+    var count = pickedIds().length;
+    var who = esc(SEND.store.chainName);
+    var fine = function (text) { return '<p class="store-fine">' + text + "</p>"; };
+    var goes = count + (count === 1 ? " item goes" : " items go");
+    if (!count) {
+      foot.innerHTML = "";
+    } else if (SEND.store.mode === "link") {
+      foot.innerHTML =
+        '<a class="btn btn-primary" id="storeCart" href="' + esc(cartLink()) + '" target="_blank" rel="noopener">Open ' + who + " Cart</a>" +
+        fine(goes + " into your cart. " + who + " checks prices and stock for your store before you pay.");
+    } else if (SEND.added) {
+      foot.innerHTML =
+        '<p class="store-done" role="status">' + SEND.added + (SEND.added === 1 ? " item is" : " items are") + " in your " + who + " cart.</p>" +
+        '<a class="btn btn-primary" id="storeOpenCart" href="' + esc(SEND.store.cartUrl) + '" target="_blank" rel="noopener">Open ' + who + " Cart</a>" +
+        fine("Choose pickup or delivery there. " + who + " checks prices and stock before you pay.") +
+        fine("Dinner Decisions is not affiliated with " + who + ".");
+    } else if (storeLinked()) {
+      foot.innerHTML =
+        '<button class="btn btn-primary" id="storeAdd" type="button">Add to ' + who + " Cart</button>" +
+        fine(goes + " into your " + who + " cart, one of each. " + who + " checks prices and stock before you pay.") +
+        fine("Dinner Decisions is not affiliated with " + who + ".");
+    } else if (SEND.signIn) {
+      foot.innerHTML =
+        '<a class="btn btn-primary" id="storeSignInGo" href="' + esc(SEND.signIn) + '" target="_blank" rel="noopener">Continue to ' + who + "</a>" +
+        fine(who + "&rsquo;s own sign-in page opens. Sign in there, then come back here.") +
+        fine("Dinner Decisions is not affiliated with " + who + ".");
+    } else {
+      foot.innerHTML =
+        '<button class="btn btn-primary" id="storeSignIn" type="button">Sign In to ' + who + "</button>" +
+        fine("Sign in to your " + who + " account once, so your list can go into your cart. Dinner Decisions never sees your password and can only add to your cart.") +
+        fine("Dinner Decisions is not affiliated with " + who + ".");
+    }
   }
 
   function optionsFor(it) {
-    if (it.loadingMore) return '<div class="wm-options"><p class="wm-wait">Finding other choices&hellip;</p></div>';
-    return '<div class="wm-options">' + it.options.map(function (p, i) {
-      return '<button class="wm-option" type="button" data-wmpick="' + esc(it.key) + '" data-i="' + i + '" aria-pressed="' + (WM.pick[it.key] === i) + '">' +
-        productLine(p, "wm-text") + "</button>";
+    if (it.loadingMore) return '<div class="store-options"><p class="store-wait">Finding other choices&hellip;</p></div>';
+    return '<div class="store-options">' + it.options.map(function (p, i) {
+      return '<button class="store-option" type="button" data-storepick="' + esc(it.key) + '" data-i="' + i + '" aria-pressed="' + (SEND.pick[it.key] === i) + '">' +
+        productLine(p, "store-text") + "</button>";
     }).join("") +
-    '<button class="wm-option wm-skip" type="button" data-wmpick="' + esc(it.key) + '" data-i="-1" aria-pressed="' + (WM.pick[it.key] === -1) + '">Leave it off the cart</button>' +
+    '<button class="store-option store-skip" type="button" data-storepick="' + esc(it.key) + '" data-i="-1" aria-pressed="' + (SEND.pick[it.key] === -1) + '">Leave it off the cart</button>' +
     "</div>";
   }
 
   function itemByKey(key) {
-    return WM.items.filter(function (it) { return it.key === key; })[0];
+    return SEND.items.filter(function (it) { return it.key === key; })[0];
   }
 
   // A product remembered from an earlier week comes alone; asking for a
-  // different one searches Walmart for that item again.
+  // different one searches the store for that item again.
   function toggleChoices(key) {
     var it = itemByKey(key);
     if (!it) return;
-    WM.open = WM.open === key ? null : key;
-    if (WM.open && it.remembered && !it.searched) {
+    SEND.open = SEND.open === key ? null : key;
+    if (SEND.open && it.remembered && !it.searched) {
       it.loadingMore = true;
-      callable("walmartMatch")({ hid: S.hid, items: [it.name], refresh: true }).then(function (r) {
+      callable("storeMatch")({ hid: S.hid, items: [it.name], refresh: true }).then(function (r) {
         var fresh = ((r.data && r.data.items) || [])[0];
-        var mine = it.options[WM.pick[key]] || it.options[0];
-        var others = fresh ? fresh.options.filter(function (p) { return p.itemId !== mine.itemId; }) : [];
+        var mine = it.options[SEND.pick[key]] || it.options[0];
+        var others = fresh ? fresh.options.filter(function (p) { return p.id !== mine.id; }) : [];
         it.options = [mine].concat(others);
-        WM.pick[key] = WM.pick[key] === -1 ? -1 : 0;
+        SEND.pick[key] = SEND.pick[key] === -1 ? -1 : 0;
         it.searched = true;
         it.loadingMore = false;
         drawMatches();
       }, function (e) {
         it.loadingMore = false;
-        WM.open = null;
+        SEND.open = null;
         dialogError(callText(e));
         drawMatches();
       });
@@ -4069,32 +4213,97 @@
   function pickProduct(key, i) {
     var it = itemByKey(key);
     if (!it) return;
-    WM.pick[key] = i;
-    WM.open = null;
+    SEND.pick[key] = i;
+    SEND.open = null;
+    // A changed choice after a send is a new list to send.
+    SEND.added = 0;
     drawMatches();
   }
 
-  // items=ID_QUANTITY,... fills the cart at the chosen store.
-  function cartUrl() {
-    var ids = [];
-    WM.items.forEach(function (it) {
-      var p = it.options[WM.pick[it.key]];
-      if (p) ids.push(p.itemId + "_1");
-    });
-    return WALMART_CART + "?items=" + ids.join(",") + "&storeId=" + encodeURIComponent(S.store.storeId);
+  // Walmart's cart link: items=ID_QUANTITY,... fills the cart at the chosen store.
+  function cartLink() {
+    return WALMART_CART + "?items=" + pickedIds().map(function (id) { return id + "_1"; }).join(",") +
+      "&storeId=" + encodeURIComponent(SEND.store.id);
   }
 
-  // Opening the cart is when the family has settled on these products, so
-  // they are remembered for next week's list.
+  // Opening the cart is when the family has settled on these products, so a
+  // store that allows it has them remembered for next week's list.
   function rememberPicks() {
+    if (!SEND.store || !SEND.store.remembers) return;
     var b = S.db.batch();
     var col = S.db.collection("households").doc(S.hid).collection("matches");
-    WM.items.forEach(function (it) {
-      var p = it.options[WM.pick[it.key]];
+    SEND.items.forEach(function (it) {
+      var p = it.options[SEND.pick[it.key]];
       if (!p) return;
-      b.set(col.doc(it.key), { itemId: p.itemId, name: p.name, price: p.price == null ? null : p.price, image: p.image || "", updatedAt: nowIso() });
+      b.set(col.doc(it.key), { itemId: p.id, name: p.name, price: p.price == null ? null : p.price, image: p.image || "", updatedAt: nowIso() });
     });
     b.commit().catch(function (e) { console.warn("remember failed", e); });
+  }
+
+  /* ---- a store with an account: sign in once, then add to the cart ---- */
+
+  // The store's own sign-in page, and nothing else, may be opened from here.
+  function isSignInLink(url) {
+    return /^https:\/\/api\.kroger\.com\/v1\/connect\/oauth2\/authorize\?/.test(url) ||
+      (EMULATED && /^http:\/\/127\.0\.0\.1:\d+\/v1\/connect\/oauth2\/authorize\?/.test(url));
+  }
+
+  // A tap prepares the link; the button then becomes a real link to tap,
+  // which opens in Safari, a home-screen app, Android and a computer alike
+  // without a pop-up blocker in the way.
+  function startSignIn() {
+    if (!$("storeSignIn") || $("storeSignIn").disabled) return;
+    dialogError("");
+    busy("storeSignIn", true, "One Moment…");
+    callable("storeSignIn")({ hid: S.hid }).then(function (r) {
+      var url = String((r.data && r.data.url) || "");
+      if (!isSignInLink(url)) throw new Error("not a sign-in link");
+      SEND.signIn = url;
+      drawFoot();
+    }).catch(function (e) {
+      console.warn("sign-in start failed", e);
+      busy("storeSignIn", false);
+      dialogError(callText(e));
+    });
+  }
+
+  // A sign-in link works once. After it has been followed the button goes
+  // back to the start, so a sign-in that was cancelled or went wrong can be
+  // tried again; one that worked moves the sheet on by itself.
+  function signInOpened() {
+    setTimeout(function () {
+      SEND.signIn = "";
+      drawFoot();
+    }, 1500);
+  }
+
+  // Only ever on a tap of the button that names the cart, with the products
+  // on the screen.
+  function sendToCart() {
+    if (!$("storeAdd") || $("storeAdd").disabled) return;
+    var ids = pickedIds();
+    if (!ids.length) return;
+    dialogError("");
+    busy("storeAdd", true, "Adding…");
+    callable("storeSend")({ hid: S.hid, items: ids }).then(function (r) {
+      SEND.added = (r.data && r.data.added) || ids.length;
+      drawFoot();
+    }, function (e) {
+      console.warn("send failed", e);
+      busy("storeAdd", false);
+      dialogError(callText(e));
+    });
+  }
+
+  function storeSignOut() {
+    if (!$("storeSignOut") || $("storeSignOut").disabled) return;
+    plusError("");
+    busy("storeSignOut", true, "Signing Out…");
+    callable("storeSignOut")({ hid: S.hid }).then(null, function (e) {
+      console.warn("sign out failed", e);
+      busy("storeSignOut", false);
+      plusError(callText(e));
+    });
   }
 
   function closeX() {
@@ -4107,7 +4316,7 @@
 
   document.addEventListener("click", function (ev) {
     var t = ev.target.closest
-      ? ev.target.closest("[data-meal],[data-unpick],[data-plan],[data-keep],[data-dismiss],[data-rename],[data-seticon],[data-remove],[data-rmperson],[data-person],[data-expand],[data-addingr],[data-addingrgo],[data-rmingr],[data-wmstore],[data-wmchange],[data-wmpick]")
+      ? ev.target.closest("[data-meal],[data-unpick],[data-plan],[data-keep],[data-dismiss],[data-rename],[data-seticon],[data-remove],[data-rmperson],[data-person],[data-expand],[data-addingr],[data-addingrgo],[data-rmingr],[data-pickstore],[data-storechange],[data-storepick]")
       : null;
 
     if (t) {
@@ -4146,16 +4355,16 @@
       if (d.addingr) return toggleMeal(d.addingr, true);
       if (d.addingrgo) return addIngredient(d.addingrgo, ($("ingInput-" + d.addingrgo) || {}).value);
       if (d.rmingr) return removeIngredient(d.rmingr, parseInt(d.i, 10));
-      if (d.wmstore) return chooseStore(parseInt(d.wmstore, 10));
-      if (d.wmchange) return toggleChoices(d.wmchange);
-      if (d.wmpick) return pickProduct(d.wmpick, parseInt(d.i, 10));
+      if (d.pickstore) return chooseStore(parseInt(d.pickstore, 10));
+      if (d.storechange) return toggleChoices(d.storechange);
+      if (d.storepick) return pickProduct(d.storepick, parseInt(d.i, 10));
     }
 
     // Clicks can land on a child span, so resolve the owning control.
     var hit = ev.target.closest
       ? ev.target.closest("#whoBtn,#showAddName,#sheetBackdrop,#personAdd,#clearBtn,#refreshBtn,#updateBtn,#managerBtn,#managePinGo,#stopManagingBtn,#addBtn,#manageAddBtn,#tab-pick,#tab-shop,#tab-manage," +
           "#welcomeStart,#welcomeJoin,#startGo,#joinGo,#dlgCancel,#dlgClose,#inviteBtn,#shareInvite,#copyCode,#manageInvite,#manageNewCode,#newCodeGo,#leaveFamily,#leaveGo,#deleteFamily,#deleteGo,#starterBtn,#sharePlan,#shareBuy,#printBuy,#moveRetry,#movedCopy," +
-          "#plusJoin,#plusLeave,#plusLeaveGo,#storeBuy,#wmFind,#wmChangeStore,#wmCart")
+          "#plusJoin,#plusLeave,#plusLeaveGo,#storeBuy,#storeFind,#storeChange,#storeCart,#storeShare,#storePrint,#storeSignIn,#storeSignInGo,#storeAdd,#storeSignOut")
       : null;
     var id = hit ? hit.id : ev.target.id;
 
@@ -4179,12 +4388,18 @@
     if (id === "plusJoin") return joinPlus();
     if (id === "plusLeave") return openLeavePlus();
     if (id === "plusLeaveGo") return submitLeavePlus();
-    if (id === "storeBuy") return openWalmart();
-    if (id === "wmFind") return findStores();
-    if (id === "wmChangeStore") return openStorePicker();
+    if (id === "storeBuy") return openStore();
+    if (id === "storeShare") return shareList();
+    if (id === "storeSignInGo") return signInOpened();
+    if (id === "storePrint") { closeSheet(); return printBuy(); }
+    if (id === "storeSignIn") return startSignIn();
+    if (id === "storeAdd") return sendToCart();
+    if (id === "storeSignOut") return storeSignOut();
+    if (id === "storeFind") return findStores();
+    if (id === "storeChange") return openStorePicker();
     // A real link, so the cart opens in a new tab even on an iPhone home
     // screen; the tap only remembers the products on its way.
-    if (id === "wmCart") return rememberPicks();
+    if (id === "storeCart") return rememberPicks();
     if (id === "manageNewCode") return openNewCode();
     if (id === "newCodeGo") return submitNewCode();
     if (id === "leaveFamily") return openLeave();
@@ -4236,13 +4451,13 @@
     if (id === "joinCode") { submitJoin(); }
     if (id === "deleteConfirm") { submitDelete(); }
     if (id === "managePin") { submitManagePin(); }
-    if (id === "wmZip") { findStores(); }
+    if (id === "storeZip") { findStores(); }
   });
 
   // The delete button arms only once the family's name has been typed.
   document.addEventListener("input", function (ev) {
     if (ev.target.id === "deleteConfirm") $("deleteGo").disabled = !deleteArmed();
-    if (ev.target.id === "joinCode" || ev.target.id === "startFamily" || ev.target.id === "startName" || ev.target.id === "wmZip") dialogError("");
+    if (ev.target.id === "joinCode" || ev.target.id === "startFamily" || ev.target.id === "startName" || ev.target.id === "storeZip") dialogError("");
   });
 
   /* ---------------- boot ---------------- */
@@ -4300,6 +4515,8 @@
     S.meId = null;
     S.plus = null;
     S.store = null;
+    S.storeLink = null;
+    SEND.zip = "";
     plusShown = null;
     // Taps still waiting to be written belong to the old family; never let
     // them land in the next one.
@@ -4372,10 +4589,20 @@
       render();
     }, function (e) { console.warn("plan subscription ended", e); lostAccess(e); }));
 
-    S.subs.push(root.collection("store").doc("walmart").onSnapshot(function (snap) {
+    S.subs.push(root.collection("store").doc("choice").onSnapshot(function (snap) {
       var d = snap.exists ? (snap.data() || {}) : null;
-      S.store = d && d.storeId ? { storeId: str(d.storeId), name: str(d.name, "Walmart"), address: str(d.address), zip: str(d.zip) } : null;
+      S.store = d && d.storeId ? { provider: str(d.provider), storeId: str(d.storeId), name: str(d.name), address: str(d.address), zip: str(d.zip) } : null;
     }, function (e) { console.warn("store subscription ended", e); lostAccess(e); }));
+
+    // Written by the server once the store has confirmed a sign-in, which
+    // may have happened in another browser: the sheet moves on by itself.
+    S.subs.push(root.collection("store").doc("kroger").onSnapshot(function (snap) {
+      var d = snap.exists ? (snap.data() || {}) : null;
+      S.storeLink = d && d.linked === true ? { linked: true } : null;
+      if (S.storeLink) SEND.signIn = "";
+      drawFoot();
+      render();
+    }, function (e) { console.warn("store account subscription ended", e); lostAccess(e); }));
 
     status("Connected", true);
     render();

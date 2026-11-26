@@ -102,6 +102,62 @@ export async function seed(path, fields) {
   if (!r.ok) throw new Error("seed " + path + " " + r.status);
 }
 
+/* ---------------- Easy Mode ---------------- */
+
+const PIXEL = '<svg xmlns="http://www.w3.org/2000/svg" width="44" height="44"><rect width="44" height="44" fill="#e8eef5"/></svg>';
+
+// Product photos and cart pages are on the stores' real sites; the tests
+// never leave this computer.
+export async function noInternet(page) {
+  const ctx = page.context();
+  await ctx.route("https://i5.walmartimages.com/**", (r) => r.fulfill({ contentType: "image/svg+xml", body: PIXEL }));
+  await ctx.route("https://www.walmart.com/**", (r) => r.fulfill({ contentType: "text/html", body: "<title>Walmart cart</title>cart" }));
+  await ctx.route("https://www.kroger.com/product/images/**", (r) => r.fulfill({ contentType: "image/svg+xml", body: PIXEL }));
+  for (const site of ["harristeeter.com", "kroger.com"]) {
+    await ctx.route(`https://www.${site}/cart`, (r) => r.fulfill({ contentType: "text/html", body: `<title>${site} cart</title>cart` }));
+  }
+}
+
+// The beta's size and who is in it (config/plusBeta), set around the rules.
+export async function betaConfig(fields) {
+  const body = { fields: {} };
+  for (const [k, v] of Object.entries(fields)) {
+    body.fields[k] = Array.isArray(v)
+      ? { arrayValue: { values: v.map((x) => ({ stringValue: x })) } }
+      : { integerValue: String(v) };
+  }
+  const r = await fetch(EMU + "/config/plusBeta", {
+    method: "PATCH",
+    headers: { Authorization: "Bearer owner", "Content-Type": "application/json" },
+    body: JSON.stringify(body)
+  });
+  if (!r.ok) throw new Error("config " + r.status);
+}
+
+// A family with Chili and Tacos planned and their ingredients listed.
+export async function plannedFamily(browser, opts = {}) {
+  const ana = await phone(browser, opts);
+  await noInternet(ana);
+  await startFamily(ana, "The Riveras", "Ana");
+  await ana.click("#starterBtn");
+  await expect(ana.locator(".tile")).toHaveCount(16);
+  for (const n of ["Chili", "Tacos"]) await pick(ana, n);
+  await ana.click("#tab-shop");
+  await ana.click('[data-plan="chili"]');
+  await ana.click('[data-plan="tacos"]');
+  await ana.click("#tab-manage");
+  const ing = opts.ingredients || { chili: ["Ground beef", "Onion", "Unobtainium"], tacos: ["Tortillas", "onion"] };
+  for (const [id, list] of Object.entries(ing)) {
+    await ana.click(`[data-addingr="${id}"]`);
+    for (const g of list) {
+      await ana.fill(`#ingInput-${id}`, g);
+      await ana.click(`[data-addingrgo="${id}"]`);
+    }
+  }
+  const hid = await ana.evaluate(() => localStorage.getItem("dinner.householdId"));
+  return { ana, hid };
+}
+
 export function noErrors(...pages) {
   for (const p of pages) expect(p.errors, "script errors on the page").toEqual([]);
 }

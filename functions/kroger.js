@@ -1,0 +1,296 @@
+// The Kroger family of stores: Kroger, Harris Teeter, Ralphs, King Soopers,
+// Fry's, QFC, Fred Meyer, Mariano's, Food 4 Less and the rest. One developer
+// app covers every chain; a family sees its own chain by name.
+//
+// Three kinds of request:
+//   - with the app's own token: chains, stores near a ZIP, product search;
+//   - the shopper's sign-in (authorization code with PKCE), which ends with
+//     a refresh token for that shopper;
+//   - with the shopper's token: adding products to their cart.
+//
+// Kroger's rules shape what happens to the answers (developer.kroger.com,
+// Acceptable Use and Terms): names, prices and photos are passed on exactly
+// as returned, only trimmed of fields the app does not show; nothing Kroger
+// returns is kept, so nothing here caches a response; and the shopper's
+// profile is never asked for.
+
+import crypto from "node:crypto";
+
+export const DEFAULT_BASE = "https://api.kroger.com";
+// All the shopper is asked to allow: adding to their cart.
+export const CART_SCOPE = "cart.basic:write";
+const APP_SCOPE = "product.compact";
+const IMAGE_SIZES = ["small", "thumbnail", "medium"];
+
+export class KrogerError extends Error {
+  constructor(status, code, detail) {
+    super(`Kroger answered ${status}${code ? " " + code : ""}${detail ? ": " + detail : ""}`);
+    this.status = status;
+    this.code = code || "";
+  }
+}
+
+/* ---------------- what the app shows, checked and bounded ---------------- */
+
+function text(v, max) {
+  return String(v == null ? "" : v).replace(/\s+/g, " ").trim().slice(0, max);
+}
+
+// The chains a list can be sent to: ones with a website of their own that
+// take pickup or delivery orders. Kroger's list also holds fuel centers,
+// jewelers, clinics and convenience stores, which have neither. Keyed by the
+// code a store carries ("HART"), with the name Kroger gives the chain
+// ("Harris Teeter").
+export function parseChains(body) {
+  const out = new Map();
+  for (const c of (body && Array.isArray(body.data) ? body.data : [])) {
+    const chain = parseChain(c);
+    if (chain) out.set(chain.code, chain);
+  }
+  return out;
+}
+
+export function parseChain(c) {
+  if (!c || typeof c !== "object") return null;
+  const code = text(c.name, 40);
+  const name = text(c.friendlyBannerName, 60);
+  const domain = String(c.domain || "").toLowerCase();
+  const can = c.modalityCapabilities || {};
+  if (!code || !name || !/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(domain) || domain.length > 80) return null;
+  if (can.curbside !== true && can.delivery !== true) return null;
+  return { code, name, domain };
+}
+
+function parseStore(s, chains) {
+  if (!s || typeof s !== "object") return null;
+  const chain = chains.get(text(s.chain, 40));
+  const id = String(s.locationId || "");
+  const name = text(s.name, 120);
+  if (!chain || !/^[0-9A-Za-z]{8}$/.test(id) || !name) return null;
+  const a = s.address || {};
+  const cityLine = [text(a.city, 60), [text(a.state, 20), text(a.zipCode, 10)].filter(Boolean).join(" ")].filter(Boolean).join(", ");
+  return {
+    id,
+    name,
+    address: [text(a.addressLine1, 100), cityLine].filter(Boolean).join(", ").slice(0, 200),
+    chain: chain.code,
+    chainName: chain.name,
+    domain: chain.domain
+  };
+}
+
+// Stores near a ZIP, in the order Kroger gives them, grocery chains only.
+export function parseStores(body, chains, max = 8) {
+  const list = body && Array.isArray(body.data) ? body.data : [];
+  return list.map((s) => parseStore(s, chains)).filter(Boolean).slice(0, max);
+}
+
+// One store, from the store-details answer.
+export function parseStoreDetails(body, chains) {
+  return parseStore(body && body.data, chains);
+}
+
+// Product photos come from Kroger's own image server, over https, or not at
+// all. The front (featured) photo, in a small size.
+export function productImage(images) {
+  const list = Array.isArray(images) ? images : [];
+  const shot = list.find((i) => i && i.featured) || list.find((i) => i && i.perspective === "front") || list[0];
+  const sizes = shot && Array.isArray(shot.sizes) ? shot.sizes : [];
+  for (const want of IMAGE_SIZES) {
+    const hit = sizes.find((s) => s && s.size === want);
+    const url = hit && safeImage(hit.url);
+    if (url) return url;
+  }
+  return "";
+}
+
+export function safeImage(url) {
+  try {
+    const u = new URL(String(url || ""));
+    return u.protocol === "https:" && u.hostname === "www.kroger.com" && u.pathname.startsWith("/product/images/") && u.href.length <= 500 ? u.href : "";
+  } catch (e) {
+    return "";
+  }
+}
+
+// The price a shopper pays today: the sale price while there is one.
+function price(item) {
+  const p = (item && item.price) || {};
+  const pick = typeof p.promo === "number" && p.promo > 0 ? p.promo : p.regular;
+  return typeof pick === "number" && isFinite(pick) && pick > 0 ? Math.round(pick * 100) / 100 : null;
+}
+
+// Products that can be ordered for pickup or delivery from the store. A
+// product sold only on the shelf would be refused at checkout.
+export function parseProducts(body, max = 5) {
+  const list = body && Array.isArray(body.data) ? body.data : [];
+  return list.map((p) => {
+    const item = (p && Array.isArray(p.items) && p.items[0]) || {};
+    const f = item.fulfillment;
+    return {
+      id: String((p && p.upc) || ""),
+      name: text(p && p.description, 200),
+      size: text(item.size, 40),
+      price: price(item),
+      image: productImage(p && p.images),
+      orderable: !f || f.curbside === true || f.delivery === true
+    };
+  }).filter((p) => /^\d{13}$/.test(p.id) && p.name && p.orderable)
+    .slice(0, max)
+    .map(({ orderable, ...p }) => p);
+}
+
+// Kroger's search takes 3 to 127 characters and at most 8 words. A list item
+// too short to search for is not searched; a long one is cut at 8 words.
+export function searchTerm(name) {
+  const term = String(name || "").replace(/\s+/g, " ").trim().split(" ").slice(0, 8).join(" ").slice(0, 127).trim();
+  return term.length >= 3 ? term : "";
+}
+
+// Where the shopper sees their cart: on their own chain's website.
+export function cartUrl(domain) {
+  return `https://www.${domain}/cart`;
+}
+
+/* ---------------- the shopper's sign-in ---------------- */
+
+// A fresh proof key for one sign-in. The challenge goes to Kroger with the
+// shopper; the verifier stays on the server and is shown only when the code
+// that comes back is exchanged, so a code read off the wire is useless.
+export function pkce() {
+  const verifier = crypto.randomBytes(32).toString("base64url");
+  return { verifier, challenge: crypto.createHash("sha256").update(verifier).digest("base64url") };
+}
+
+export function authorizeUrl({ base = DEFAULT_BASE, clientId, redirectUri, state, challenge }) {
+  return base.replace(/\/+$/, "") + "/v1/connect/oauth2/authorize?" + new URLSearchParams({
+    scope: CART_SCOPE,
+    response_type: "code",
+    client_id: clientId,
+    redirect_uri: redirectUri,
+    code_challenge: challenge,
+    code_challenge_method: "S256",
+    state
+  });
+}
+
+// What goes to Kroger to fill a cart: one of each product.
+export function cartBody(upcs) {
+  return { items: upcs.map((upc) => ({ upc, quantity: 1 })) };
+}
+
+/* ---------------- the client ---------------- */
+
+export function krogerClient({ base = DEFAULT_BASE, clientId, clientSecret, fetchImpl = fetch, now = Date.now }) {
+  const root = base.replace(/\/+$/, "");
+  const basic = "Basic " + Buffer.from(`${clientId}:${clientSecret}`).toString("base64");
+  let app = null; // the app's own token, kept until shortly before it runs out
+
+  async function send(path, options) {
+    const r = await fetchImpl(root + path, { ...options, signal: AbortSignal.timeout(10000) });
+    const raw = await r.text();
+    let body = null;
+    try { body = raw ? JSON.parse(raw) : null; } catch (e) { body = null; }
+    if (!r.ok) {
+      // Kroger answers {error, error_description} for sign-in trouble and
+      // {errors: {code, reason}} (or the same without the wrapper) otherwise.
+      const err = (body && (body.errors || body)) || {};
+      throw new KrogerError(r.status, text(err.code || err.error, 60), text(err.reason || err.error_description, 200));
+    }
+    return body;
+  }
+
+  async function token(form) {
+    const t = await send("/v1/connect/oauth2/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded", Authorization: basic, Accept: "application/json" },
+      body: new URLSearchParams(form).toString()
+    });
+    if (!t || typeof t.access_token !== "string" || !t.access_token) throw new KrogerError(502, "no-token", "token answer had no access token");
+    const life = Number(t.expires_in) > 0 ? Number(t.expires_in) : 1800;
+    return { access: t.access_token, refresh: typeof t.refresh_token === "string" ? t.refresh_token : "", accessUntil: now() + life * 1000 };
+  }
+
+  // Requests that start together share one sign-in rather than each making
+  // their own.
+  let signingIn = null;
+  async function appToken() {
+    if (app && app.accessUntil - 60000 > now()) return app.access;
+    if (!signingIn) {
+      signingIn = token({ grant_type: "client_credentials", scope: APP_SCOPE })
+        .then((t) => { app = t; return t.access; })
+        .finally(() => { signingIn = null; });
+    }
+    return signingIn;
+  }
+
+  async function get(path, params) {
+    const q = params ? "?" + new URLSearchParams(params) : "";
+    const ask = async () => send(path + q, { headers: { Accept: "application/json", Authorization: `Bearer ${await appToken()}` } });
+    try {
+      return await ask();
+    } catch (e) {
+      if (e.status !== 401) throw e;
+      app = null; // the token was withdrawn early: one fresh one, one more try
+      return ask();
+    }
+  }
+
+  const chains = async () => parseChains(await get("/v1/chains"));
+
+  return {
+    chains,
+
+    async stores(zip) {
+      const [found, known] = await Promise.all([
+        get("/v1/locations", { "filter.zipCode.near": zip, "filter.radiusInMiles": "20", "filter.limit": "40" }),
+        chains()
+      ]);
+      return parseStores(found, known);
+    },
+
+    // null when Kroger no longer has the store, or it is not a grocery store.
+    async store(id) {
+      try {
+        const [found, known] = await Promise.all([get(`/v1/locations/${encodeURIComponent(id)}`), chains()]);
+        return parseStoreDetails(found, known);
+      } catch (e) {
+        if (e.status === 404 || e.status === 400) return null;
+        throw e;
+      }
+    },
+
+    async search(name, locationId, count = 5) {
+      const term = searchTerm(name);
+      if (!term) return [];
+      // A few more than are shown, because ones that cannot be ordered are dropped.
+      return parseProducts(await get("/v1/products", { "filter.term": term, "filter.locationId": locationId, "filter.limit": String(count + 5) }), count);
+    },
+
+    authorizeUrl({ redirectUri, state, challenge }) {
+      return authorizeUrl({ base: root, clientId, redirectUri, state, challenge });
+    },
+
+    // The code Kroger sent back with the shopper, for their tokens.
+    async exchange({ code, verifier, redirectUri }) {
+      const t = await token({ grant_type: "authorization_code", code, redirect_uri: redirectUri, code_verifier: verifier });
+      if (!t.refresh) throw new KrogerError(502, "no-refresh-token", "sign-in answer had no refresh token");
+      return t;
+    },
+
+    // A refresh token works once: the answer carries the next one.
+    async refresh(refreshToken) {
+      const t = await token({ grant_type: "refresh_token", refresh_token: refreshToken });
+      if (!t.refresh) throw new KrogerError(502, "no-refresh-token", "refresh answer had no refresh token");
+      return t;
+    },
+
+    async cartAdd(access, upcs) {
+      await send("/v1/cart/add", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", Accept: "application/json", Authorization: `Bearer ${access}` },
+        body: JSON.stringify(cartBody(upcs))
+      });
+    }
+  };
+}

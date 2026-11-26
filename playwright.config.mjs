@@ -29,6 +29,13 @@ export default defineConfig({
       command: "node tests/fake-walmart.mjs 5199",
       url: "http://127.0.0.1:5199/_calls",
       reuseExistingServer: true
+    },
+    {
+      // The pretend Kroger, for the Kroger family of stores (Harris Teeter
+      // and the rest): store lookups, product search, sign-in and the cart.
+      command: "node tests/fake-kroger.mjs 5198",
+      url: "http://127.0.0.1:5198/_calls",
+      reuseExistingServer: true
     }
   ]
 });

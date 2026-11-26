@@ -21,6 +21,15 @@
     "predeploy": [
       "node scripts/build-site.mjs"
     ],
+    "rewrites": [
+      {
+        "source": "/store/kroger/callback",
+        "function": {
+          "functionId": "storeCallback",
+          "region": "us-central1"
+        }
+      }
+    ],
     "headers": [
       {
         "source": "**",

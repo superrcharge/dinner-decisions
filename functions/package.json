@@ -1,7 +1,7 @@
 {
   "name": "dinner-decisions-functions",
   "private": true,
-  "description": "Server side of Dinner Decisions Plus: the beta sign-up and the Walmart lookups.",
+  "description": "Server side of Dinner Decisions: Easy Mode: the beta sign-up, the store lookups, and the store sign-in and cart.",
   "type": "module",
   "main": "index.js",
   "engines": { "node": "22" },

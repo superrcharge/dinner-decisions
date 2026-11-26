@@ -2,21 +2,41 @@
 // database; Easy Mode is the name families see.)
 //
 // The page talks to Firestore directly for everything else. These functions
-// exist for the two things a phone must not do itself: decide who has Easy Mode,
-// and sign requests to Walmart with the private key.
+// exist for what a phone must not do itself: decide who has Easy Mode, and
+// talk to the grocery stores with keys the page must not hold.
+//
+// A store the list can be sent to comes from a provider. Each provider
+// answers the same three questions (which stores are near a ZIP code, which
+// products match a list item at a store, and how the list reaches the cart)
+// and keeps its own rules:
+//
+//   kroger   the Kroger family of chains: Kroger, Harris Teeter, Ralphs, King
+//            Soopers, Fry's and the rest, each shown under its own name. The
+//            shopper signs in to their store account once, and the server
+//            adds the products to their cart. Kroger does not allow keeping
+//            what a shopper searched for or added, so nothing is remembered
+//            from week to week and only the chosen store's id is stored.
+//   walmart  the list opens as a Walmart cart link. Chosen products are
+//            remembered. Switched off until Walmart's product search works.
+//
+// STORE_PROVIDERS says which are on. Adding a retailer is a new provider
+// here; the page's store sheet does not change.
 //
 // Every function checks that the caller's phone is a member of the family it
-// names, as the security rules do, and the Walmart ones that the family has
-// Easy Mode. Walmart calls are counted per family per day, so a family (or a
-// stranger who joined one) cannot run through the shared API allowance.
+// names, as the security rules do, and that the family has Easy Mode. Store
+// calls are counted per family per day, and Kroger's also across the whole
+// app, so nobody can run through the shared allowance.
 
+import crypto from "node:crypto";
 import { initializeApp } from "firebase-admin/app";
-import { getFirestore } from "firebase-admin/firestore";
-import { onCall, HttpsError } from "firebase-functions/v2/https";
+import { getFirestore, FieldValue } from "firebase-admin/firestore";
+import { onCall, onRequest, HttpsError } from "firebase-functions/v2/https";
 import { onDocumentDeleted } from "firebase-functions/v2/firestore";
 import { setGlobalOptions, logger } from "firebase-functions/v2";
 import { defineSecret, defineString } from "firebase-functions/params";
-import { walmartClient, itemKey, DEFAULT_BASE } from "./walmart.js";
+import { walmartClient, itemKey, DEFAULT_BASE as WALMART_DEFAULT_BASE } from "./walmart.js";
+import { krogerClient, searchTerm, cartUrl, pkce, KrogerError, DEFAULT_BASE as KROGER_DEFAULT_BASE } from "./kroger.js";
+import { seal, open } from "./tokenbox.js";
 
 initializeApp();
 const db = getFirestore();
@@ -24,21 +44,50 @@ const db = getFirestore();
 setGlobalOptions({ region: "us-central1", maxInstances: 5 });
 
 // Every callable needs the App Check pass the page gets from reCAPTCHA
-// Enterprise, so only the real app can spend Walmart calls. The emulator has
+// Enterprise, so only the real app can spend store calls. The emulator has
 // no reCAPTCHA, so tests run without it.
 const CALL = { enforceAppCheck: process.env.FUNCTIONS_EMULATOR !== "true" };
 
 const WALMART_CONSUMER_ID = defineSecret("WALMART_CONSUMER_ID");
 const WALMART_PRIVATE_KEY = defineSecret("WALMART_PRIVATE_KEY");
 const WALMART_KEY_VERSION = defineString("WALMART_KEY_VERSION", { default: "1" });
-const WALMART_BASE = defineString("WALMART_BASE", { default: DEFAULT_BASE });
+const WALMART_BASE = defineString("WALMART_BASE", { default: WALMART_DEFAULT_BASE });
+
+const KROGER_CLIENT_ID = defineSecret("KROGER_CLIENT_ID");
+const KROGER_CLIENT_SECRET = defineSecret("KROGER_CLIENT_SECRET");
+// Locks each family's store tokens (tokenbox.js). 32 random bytes in base64.
+const KROGER_TOKEN_KEY = defineSecret("KROGER_TOKEN_KEY");
+const KROGER_BASE = defineString("KROGER_BASE", { default: KROGER_DEFAULT_BASE });
+// Where Kroger sends a shopper back after sign-in. It must be listed on the
+// Kroger developer app, character for character. Firebase Hosting hands this
+// path to storeCallback (firebase.json).
+const KROGER_REDIRECT = defineString("KROGER_REDIRECT", { default: "https://dinnerdecisions.app/store/kroger/callback" });
+const APP_URL = defineString("APP_URL", { default: "https://dinnerdecisions.app/" });
+const STORE_PROVIDERS = defineString("STORE_PROVIDERS", { default: "kroger" });
+
+const STORE_SECRETS = [WALMART_CONSUMER_ID, WALMART_PRIVATE_KEY, KROGER_CLIENT_ID, KROGER_CLIENT_SECRET, KROGER_TOKEN_KEY];
+const KROGER_SECRETS = [KROGER_CLIENT_ID, KROGER_CLIENT_SECRET, KROGER_TOKEN_KEY];
 
 const BETA_CAP = 10;            // families, unless config/plusBeta says otherwise
-const DAILY_WALMART_CALLS = 300; // per family
 const MAX_ITEMS = 60;
 const PLUS = ["beta", "active"];
 
+// Calls one family may make in a day.
+const FAMILY_DAILY = {
+  walmart: 300,        // Walmart lookups
+  krogerProducts: 300, // product searches
+  krogerStores: 60,    // ZIP lookups, and the store's details each time the sheet opens
+  krogerCart: 20,      // lists sent to a cart
+  krogerSignIn: 15     // sign-ins started
+};
+// Kroger allows the whole app 10,000 product calls, 1,600 store calls and
+// 5,000 cart calls a day. The app stops a little short of each, with a plain
+// "try again tomorrow", rather than run into Kroger's refusal.
+const KROGER_DAILY = { products: 9000, locations: 1400, cart: 4500 };
+const SIGN_IN_MINUTES = 10;
+
 const today = () => new Date().toISOString().slice(0, 10);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function member(req) {
   if (!req.auth) throw new HttpsError("unauthenticated", "Sign in first.");
@@ -49,26 +98,46 @@ async function member(req) {
   return hid;
 }
 
-async function plus(hid) {
+async function hasPlus(hid) {
   const p = await db.doc(`households/${hid}/billing/plan`).get();
-  if (!p.exists || !PLUS.includes(p.get("status"))) {
-    throw new HttpsError("failed-precondition", "Easy Mode is not on for this family.");
-  }
+  return p.exists && PLUS.includes(p.get("status"));
 }
 
-// Counts n Walmart calls against the family's daily allowance, or refuses.
-async function spend(hid, n) {
+async function plus(hid) {
+  if (!(await hasPlus(hid))) throw new HttpsError("failed-precondition", "Easy Mode is not on for this family.");
+}
+
+// Counts n calls of one kind against the family's daily allowance, and for
+// Kroger against the whole app's (shared names which), or refuses.
+async function spend(hid, kind, n, shared) {
   if (!n) return;
-  const ref = db.doc(`households/${hid}/private/usage`);
+  const mine = db.doc(`households/${hid}/private/usage`);
+  const all = shared ? db.doc("config/krogerUsage") : null;
   await db.runTransaction(async (tx) => {
-    const snap = await tx.get(ref);
-    const d = snap.exists ? snap.data() : {};
-    const used = d.day === today() ? Number(d.walmart) || 0 : 0;
-    if (used + n > DAILY_WALMART_CALLS) {
-      throw new HttpsError("resource-exhausted", "That is a lot of Walmart lookups for one day. Try again tomorrow.");
+    const [a, b] = await Promise.all([tx.get(mine), all ? tx.get(all) : null]);
+    const day = today();
+    const d = a.exists && a.get("day") === day ? a.data() : {};
+    const used = Number(d[kind]) || 0;
+    if (used + n > FAMILY_DAILY[kind]) {
+      throw new HttpsError("resource-exhausted", kind === "walmart"
+        ? "That is a lot of Walmart lookups for one day. Try again tomorrow."
+        : "That is a lot of store lookups for one day. Try again tomorrow.");
     }
-    tx.set(ref, { day: today(), walmart: used + n });
+    if (all) {
+      const g = b.exists && b.get("day") === day ? b.data() : {};
+      const total = Number(g[shared]) || 0;
+      if (total + n > KROGER_DAILY[shared]) {
+        logger.warn("kroger daily allowance reached", { shared, total });
+        throw new HttpsError("resource-exhausted", "Dinner Decisions has reached today's limit with this store. Try again tomorrow.");
+      }
+      tx.set(all, { ...g, day, [shared]: total + n });
+    }
+    tx.set(mine, { ...d, day, [kind]: used + n });
   });
+}
+
+function enabled() {
+  return STORE_PROVIDERS.value().split(",").map((s) => s.trim()).filter((p) => p === "kroger" || p === "walmart");
 }
 
 function walmart() {
@@ -80,9 +149,22 @@ function walmart() {
   });
 }
 
-function unavailable(e) {
-  logger.warn("walmart call failed", { status: e.status, message: String(e.message).slice(0, 300) });
-  return new HttpsError("unavailable", "Walmart is not answering right now. Try again in a minute.");
+// One client per running instance, so the app's own Kroger token is fetched
+// once and reused until it runs out.
+let krogerKept = null;
+function kroger() {
+  const made = [KROGER_BASE.value(), KROGER_CLIENT_ID.value(), KROGER_CLIENT_SECRET.value()].join("\n");
+  if (!krogerKept || krogerKept.made !== made) {
+    krogerKept = { made, client: krogerClient({ base: KROGER_BASE.value(), clientId: KROGER_CLIENT_ID.value().trim(), clientSecret: KROGER_CLIENT_SECRET.value().trim() }) };
+  }
+  return krogerKept.client;
+}
+
+function unavailable(e, who) {
+  logger.warn("store call failed", { who, status: e && e.status, code: e && e.code, message: String(e && e.message).slice(0, 300) });
+  return new HttpsError("unavailable", who === "walmart"
+    ? "Walmart is not answering right now. Try again in a minute."
+    : "The store is not answering right now. Try again in a minute.");
 }
 
 /* ---------------- the beta ---------------- */
@@ -108,9 +190,12 @@ export const joinPlusBeta = onCall(CALL, async (req) => {
   });
 });
 
+// Leaving keeps the family's chosen store, and signs it out of its store
+// account: Dinner Decisions holds a shopper's tokens only while it uses them.
 export const leavePlusBeta = onCall(CALL, async (req) => {
   const hid = await member(req);
   await freeSpot(hid);
+  await signOut(hid);
   return { status: "off" };
 });
 
@@ -131,32 +216,54 @@ async function freeSpot(hid) {
 export const familyDeleted = onDocumentDeleted("households/{hid}", async (event) => {
   const hid = event.params.hid;
   await freeSpot(hid);
+  await signOut(hid);
   await db.doc(`households/${hid}/private/usage`).delete();
 });
 
-/* ---------------- Walmart ---------------- */
+/* ---------------- finding a store ---------------- */
 
-export const walmartStores = onCall({ ...CALL, secrets: [WALMART_CONSUMER_ID, WALMART_PRIVATE_KEY] }, async (req) => {
+// Every store the list can be sent to near a ZIP code, across the providers
+// that are on, each under the name its own chain gives it.
+export const storeFind = onCall({ ...CALL, secrets: STORE_SECRETS }, async (req) => {
   const hid = await member(req);
   await plus(hid);
   const zip = String((req.data && req.data.zip) || "").trim();
   if (!/^\d{5}$/.test(zip)) throw new HttpsError("invalid-argument", "Type a 5-digit ZIP code.");
-  await spend(hid, 1);
-  try {
-    return { stores: await walmart().stores(zip) };
-  } catch (e) {
-    throw unavailable(e);
-  }
+
+  const find = {
+    async kroger() {
+      await spend(hid, "krogerStores", 1, "locations");
+      return (await kroger().stores(zip)).map((s) => ({ provider: "kroger", id: s.id, name: s.name, address: s.address }));
+    },
+    async walmart() {
+      await spend(hid, "walmart", 1);
+      return (await walmart().stores(zip)).map((s) => ({ provider: "walmart", id: s.id, name: s.name, address: s.address, zip: s.zip }));
+    }
+  };
+  const on = enabled();
+  const done = await Promise.allSettled(on.map((p) => find[p]()));
+  const stores = [];
+  let failed = null;
+  done.forEach((r, i) => {
+    if (r.status === "fulfilled") return stores.push(...r.value);
+    const e = r.reason instanceof HttpsError ? r.reason : unavailable(r.reason, on[i]);
+    failed = failed || e;
+  });
+  // One provider being down does not hide the others' stores.
+  if (failed && !done.some((r) => r.status === "fulfilled")) throw failed;
+  return { stores };
 });
 
-// For each item on the list: the product the family chose before, or the
-// top Walmart matches. With refresh, items are searched again even when a
-// product is remembered, which is how "Change" offers other choices.
-export const walmartMatch = onCall({ ...CALL, secrets: [WALMART_CONSUMER_ID, WALMART_PRIVATE_KEY], timeoutSeconds: 120 }, async (req) => {
-  const hid = await member(req);
-  await plus(hid);
+async function chosen(hid) {
+  const s = await db.doc(`households/${hid}/store/choice`).get();
+  const provider = s.exists ? String(s.get("provider") || "") : "";
+  if (!provider) throw new HttpsError("failed-precondition", "Pick a store first.");
+  if (!enabled().includes(provider)) throw new HttpsError("failed-precondition", "That store is not available right now. Pick another store.");
+  return { provider, id: String(s.get("storeId") || ""), name: String(s.get("name") || ""), address: String(s.get("address") || "") };
+}
+
+function listItems(req) {
   const raw = Array.isArray(req.data && req.data.items) ? req.data.items : [];
-  const refresh = !!(req.data && req.data.refresh);
   const seen = new Set();
   const items = [];
   for (const v of raw) {
@@ -168,38 +275,279 @@ export const walmartMatch = onCall({ ...CALL, secrets: [WALMART_CONSUMER_ID, WAL
   }
   if (!items.length) throw new HttpsError("invalid-argument", "The list is empty.");
   if (items.length > MAX_ITEMS) throw new HttpsError("invalid-argument", `Up to ${MAX_ITEMS} items at a time.`);
+  return items;
+}
 
+// A few at a time: quick for a long list, gentle on the store.
+async function searchAll(items, search, who) {
+  const found = {};
+  let failures = 0;
+  for (let n = 0; n < items.length; n += 4) {
+    await Promise.all(items.slice(n, n + 4).map(async (i) => {
+      try {
+        found[i.key] = await search(i.name);
+      } catch (e) {
+        failures++;
+        logger.warn("store search failed", { who, status: e.status, code: e.code });
+        found[i.key] = [];
+      }
+    }));
+  }
+  if (items.length && failures === items.length) throw unavailable({ status: "all", message: "every search failed" }, who);
+  return found;
+}
+
+/* ---------------- matching the list to products ---------------- */
+
+// The family's store, and for each item on the list the products that match
+// it there. What "remembered" means is the provider's to say: Walmart's
+// chosen products come back from earlier weeks; Kroger's are searched for
+// every time. With refresh, an item is searched again even when a product is
+// remembered, which is how "Change" offers other choices.
+export const storeMatch = onCall({ ...CALL, secrets: STORE_SECRETS, timeoutSeconds: 120 }, async (req) => {
+  const hid = await member(req);
+  await plus(hid);
+  const items = listItems(req);
+  const store = await chosen(hid);
+  const refresh = !!(req.data && req.data.refresh);
+  return store.provider === "walmart" ? walmartMatch(hid, store, items, refresh) : krogerMatch(hid, store, items);
+});
+
+async function walmartMatch(hid, store, items, refresh) {
   const remembered = {};
   if (!refresh) {
     const snaps = await db.getAll(...items.map((i) => db.doc(`households/${hid}/matches/${i.key}`)));
     snaps.forEach((s, n) => { if (s.exists) remembered[items[n].key] = s.data(); });
   }
   const toSearch = items.filter((i) => !remembered[i.key]);
-  await spend(hid, toSearch.length);
-
+  await spend(hid, "walmart", toSearch.length);
   const client = toSearch.length ? walmart() : null;
-  const found = {};
-  let failures = 0;
-  // A few at a time: quick for a long list, gentle on Walmart.
-  for (let n = 0; n < toSearch.length; n += 4) {
-    await Promise.all(toSearch.slice(n, n + 4).map(async (i) => {
-      try {
-        found[i.key] = await client.search(i.name, 5);
-      } catch (e) {
-        failures++;
-        logger.warn("walmart search failed", { status: e.status });
-        found[i.key] = [];
-      }
-    }));
-  }
-  if (toSearch.length && failures === toSearch.length) throw unavailable({ status: "all", message: "every search failed" });
-
+  const found = await searchAll(toSearch, async (name) => (await client.search(name, 5)).map((p) => ({ id: p.itemId, name: p.name, size: "", price: p.price, image: p.image })), "walmart");
   return {
+    store: { provider: "walmart", id: store.id, name: store.name || "Walmart", address: store.address, chainName: "Walmart", mode: "link", remembers: true },
     items: items.map((i) => {
       const r = remembered[i.key];
       return r
-        ? { name: i.name, key: i.key, remembered: true, options: [{ itemId: String(r.itemId), name: String(r.name), price: typeof r.price === "number" ? r.price : null, image: String(r.image || "") }] }
+        ? { name: i.name, key: i.key, remembered: true, options: [{ id: String(r.itemId), name: String(r.name), size: "", price: typeof r.price === "number" ? r.price : null, image: String(r.image || "") }] }
         : { name: i.name, key: i.key, remembered: false, options: found[i.key] || [] };
     })
   };
+}
+
+async function krogerMatch(hid, store, items) {
+  // The store's name and address are asked for each time rather than kept.
+  await spend(hid, "krogerStores", 1, "locations");
+  let at;
+  try {
+    at = await kroger().store(store.id);
+  } catch (e) {
+    throw unavailable(e, "kroger");
+  }
+  if (!at) throw new HttpsError("failed-precondition", "That store is not available any more. Pick another store.");
+
+  const toSearch = items.filter((i) => searchTerm(i.name));
+  await spend(hid, "krogerProducts", toSearch.length, "products");
+  const found = await searchAll(toSearch, (name) => kroger().search(name, at.id, 5), "kroger");
+  return {
+    store: { provider: "kroger", id: at.id, name: at.name, address: at.address, chainName: at.chainName, mode: "account", cartUrl: cartUrl(at.domain), remembers: false },
+    items: items.map((i) => ({ name: i.name, key: i.key, remembered: false, options: found[i.key] || [] }))
+  };
+}
+
+/* ---------------- the shopper's store account (Kroger family) ---------------- */
+
+// Where a family's store tokens are kept: private/ has no rule, so no phone
+// can read it. What phones may see is only that the family is signed in.
+const linkRef = (hid) => db.doc(`households/${hid}/private/kroger`);
+const shownRef = (hid) => db.doc(`households/${hid}/store/kroger`);
+
+const needsSignIn = () => new HttpsError("failed-precondition", "Sign in to your store account again.", { reason: "sign-in" });
+
+async function signOut(hid) {
+  const b = db.batch();
+  b.delete(linkRef(hid));
+  b.delete(shownRef(hid));
+  (await db.collection("storeSignin").where("hid", "==", hid).get()).forEach((s) => b.delete(s.ref));
+  await b.commit();
+}
+
+async function accountStore(req) {
+  const hid = await member(req);
+  await plus(hid);
+  const store = await chosen(hid);
+  if (store.provider !== "kroger") throw new HttpsError("failed-precondition", "That store does not use a sign-in.");
+  return hid;
+}
+
+// Starts a sign-in: hands the page the link to the store's own sign-in page.
+// The answer comes back to storeCallback carrying `state`, which is how the
+// server knows which family it belongs to. A state works once, for ten
+// minutes.
+export const storeSignIn = onCall({ ...CALL, secrets: KROGER_SECRETS }, async (req) => {
+  const hid = await accountStore(req);
+  await spend(hid, "krogerSignIn", 1);
+  const stale = await db.collection("storeSignin").where("hid", "==", hid).get();
+  const b = db.batch();
+  stale.forEach((s) => { if (!(Number(s.get("expiresAt")) > Date.now())) b.delete(s.ref); });
+  const state = crypto.randomBytes(24).toString("base64url");
+  const { verifier, challenge } = pkce();
+  b.set(db.doc(`storeSignin/${state}`), { hid, uid: req.auth.uid, verifier, expiresAt: Date.now() + SIGN_IN_MINUTES * 60000 });
+  await b.commit();
+  return { url: kroger().authorizeUrl({ redirectUri: KROGER_REDIRECT.value(), state, challenge }) };
+});
+
+function page(res, status, title, text) {
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  res.status(status).set({
+    "Content-Type": "text/html; charset=utf-8",
+    "Cache-Control": "no-store",
+    "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'",
+    "Referrer-Policy": "no-referrer",
+    "X-Content-Type-Options": "nosniff"
+  }).send(
+    '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+    '<meta name="robots" content="noindex"><title>' + esc(title) + " - Dinner Decisions</title><style>" +
+    "body{margin:0;font:16px/1.5 system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif;background:#F4F6F1;color:#1C241C}" +
+    "main{max-width:26rem;margin:0 auto;padding:4rem 1.25rem}h1{font-size:1.375rem;line-height:1.25;margin:0 0 .5rem}p{margin:0 0 1.5rem;color:#55604F}" +
+    "a{display:inline-block;background:#176B4B;color:#fff;font-weight:600;text-decoration:none;border-radius:999px;padding:.7rem 1.4rem}" +
+    "@media (prefers-color-scheme:dark){body{background:#141A13;color:#E8EDE4}p{color:#AEB8A7}a{background:#57C28E;color:#0F1A12}}" +
+    "</style></head><body><main><h1>" + esc(title) + "</h1><p>" + esc(text) + '</p><a href="' + esc(APP_URL.value()) + '">Open Dinner Decisions</a></main></body></html>'
+  );
+}
+
+// Where the store sends the shopper back after sign-in. Reached by a browser,
+// not by the app, so it carries no App Check pass and no Firebase sign-in:
+// what it trusts is the one-time state made by storeSignIn. It may open in a
+// different browser from the app (an iPhone home-screen app signs in through
+// Safari), which is why the family is found from the state, not the phone.
+export const storeCallback = onRequest({ secrets: KROGER_SECRETS, invoker: "public" }, async (req, res) => {
+  const again = "Go back to Dinner Decisions and try again.";
+  if (req.method !== "GET") return page(res, 405, "Sign-in was not finished", again);
+  const state = String(req.query.state || "");
+  if (!/^[A-Za-z0-9_-]{32}$/.test(state)) return page(res, 400, "Sign-in was not finished", again);
+
+  // Taken out as it is read, so the same link never works twice.
+  const ref = db.doc(`storeSignin/${state}`);
+  const pending = await db.runTransaction(async (tx) => {
+    const s = await tx.get(ref);
+    if (!s.exists) return null;
+    tx.delete(ref);
+    return s.data();
+  });
+  if (!pending || !(Number(pending.expiresAt) > Date.now())) {
+    return page(res, 400, "That sign-in link has expired", again);
+  }
+  const code = String(req.query.code || "");
+  if (req.query.error || !code || code.length > 2000) {
+    return page(res, 200, "Sign-in was not finished", "Nothing was connected. " + again);
+  }
+  const hid = String(pending.hid);
+  const still = await db.doc(`households/${hid}/members/${pending.uid}`).get();
+  if (!still.exists || !(await hasPlus(hid))) return page(res, 400, "Sign-in was not finished", again);
+
+  let tokens;
+  try {
+    tokens = await kroger().exchange({ code, verifier: String(pending.verifier), redirectUri: KROGER_REDIRECT.value() });
+  } catch (e) {
+    logger.warn("kroger sign-in exchange failed", { status: e.status, code: e.code });
+    return page(res, 502, "Sign-in was not finished", "The store did not confirm the sign-in. " + again);
+  }
+  const b = db.batch();
+  b.set(linkRef(hid), { box: seal(tokens, KROGER_TOKEN_KEY.value(), hid), rev: 1, linkedAt: new Date().toISOString(), linkedBy: String(pending.uid) });
+  b.set(shownRef(hid), { linked: true, since: new Date().toISOString() });
+  await b.commit();
+  return page(res, 200, "You're signed in", "Close this page and go back to Dinner Decisions. Your list is waiting there.");
+});
+
+// The shopper's access token, refreshed when it has run out. A refresh token
+// works once and the answer carries the next one, so only one refresh runs
+// per family at a time: a second phone sending at the same moment waits for
+// the first one's result instead of spending the same token.
+async function shopperToken(hid, fresh) {
+  const ref = linkRef(hid);
+  const key = KROGER_TOKEN_KEY.value();
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const snap = await ref.get();
+    if (!snap.exists) throw needsSignIn();
+    let t;
+    try {
+      t = open(snap.get("box"), key, hid);
+    } catch (e) {
+      logger.error("store token box would not open", { hid });
+      await signOut(hid);
+      throw needsSignIn();
+    }
+    if (!fresh && t.access && Number(t.accessUntil) - 60000 > Date.now()) return t.access;
+
+    const rev = Number(snap.get("rev")) || 0;
+    const mine = await db.runTransaction(async (tx) => {
+      const now = await tx.get(ref);
+      if (!now.exists || (Number(now.get("rev")) || 0) !== rev) return false;
+      const busy = Number(now.get("refreshing")) || 0;
+      if (busy && Date.now() - busy < 20000) return false;
+      tx.update(ref, { refreshing: Date.now() });
+      return true;
+    });
+    if (!mine) {
+      fresh = false; // someone else is refreshing: their new token will do
+      await sleep(1200);
+      continue;
+    }
+    let next;
+    try {
+      next = await kroger().refresh(String(t.refresh));
+    } catch (e) {
+      if (e instanceof KrogerError && (e.status === 400 || e.status === 401)) {
+        // Unused for six months, or withdrawn by the shopper: sign in again.
+        await signOut(hid);
+        throw needsSignIn();
+      }
+      await ref.update({ refreshing: FieldValue.delete() }).catch(() => {});
+      throw unavailable(e, "kroger");
+    }
+    await ref.update({ box: seal(next, key, hid), rev: rev + 1, refreshing: FieldValue.delete() });
+    return next.access;
+  }
+  throw unavailable({ status: "busy", message: "token refresh did not settle" }, "kroger");
+}
+
+// Adds the products the family chose to the signed-in shopper's cart: one of
+// each, and only what the page sent after the family tapped the button.
+export const storeSend = onCall({ ...CALL, secrets: KROGER_SECRETS }, async (req) => {
+  const hid = await accountStore(req);
+  const raw = Array.isArray(req.data && req.data.items) ? req.data.items : [];
+  const upcs = [...new Set(raw.map((v) => String(v || "")))];
+  if (!upcs.length) throw new HttpsError("invalid-argument", "Nothing to add.");
+  if (upcs.length > MAX_ITEMS) throw new HttpsError("invalid-argument", `Up to ${MAX_ITEMS} items at a time.`);
+  if (!upcs.every((u) => /^\d{13}$/.test(u))) throw new HttpsError("invalid-argument", "One of those products cannot be added.");
+  if (!(await linkRef(hid).get()).exists) throw needsSignIn();
+  await spend(hid, "krogerCart", 1, "cart");
+
+  for (const fresh of [false, true]) {
+    const access = await shopperToken(hid, fresh);
+    try {
+      await kroger().cartAdd(access, upcs);
+      return { added: upcs.length };
+    } catch (e) {
+      // A token the store no longer accepts: one refresh, one more try.
+      if (e instanceof KrogerError && e.status === 401 && !fresh) continue;
+      if (e instanceof KrogerError && (e.status === 401 || e.status === 403)) {
+        await signOut(hid);
+        throw needsSignIn();
+      }
+      if (e instanceof KrogerError && e.status === 400) {
+        logger.warn("kroger cart add refused", { code: e.code });
+        throw new HttpsError("invalid-argument", "The store would not take one of those products. Change it or leave it off, then try again.");
+      }
+      throw unavailable(e, "kroger");
+    }
+  }
+  throw needsSignIn();
+});
+
+// Signs the family out of its store account: the tokens are deleted.
+export const storeSignOut = onCall(CALL, async (req) => {
+  const hid = await member(req);
+  await signOut(hid);
+  return { linked: false };
 });

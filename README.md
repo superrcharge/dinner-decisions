@@ -84,46 +84,97 @@ On iPhone and iPad it opens the share sheet with that list as a PDF instead, bec
 
 ## Dinner Decisions: Easy Mode (beta)
 
-Easy Mode sends the week's **To buy** list straight into a Walmart cart, for pickup or delivery.
+Easy Mode sends the week's **To buy** list straight into the family's grocery store cart, for pickup or delivery.
 It is in a free beta for the families already using the app, with a limited number of spots; payments come later.
 In the code and the database it is still called `plus` (`billing/plan`, `joinPlusBeta`, `plus.spec.mjs`); Easy Mode is only the name families see.
 
 **Turning it on** - in **Manage**, under **Dinner Decisions: Easy Mode**, tap **Try Easy Mode**.
 The server decides whether there is a spot and records it; a phone cannot give itself Easy Mode.
-**Leave Easy Mode** gives the spot back, and keeps the family's store and chosen products in case it returns.
+**Leave Easy Mode** gives the spot back, signs the family out of its store account, and keeps the family's store in case it returns.
 
-**Sending the list** - a cart button joins Print and Share beside **To buy**.
-The first time, the family types its ZIP code and picks its Walmart.
-Each item on the list is then matched to a Walmart product, with its photo and price; **Change** offers other matches or leaves the item off the cart, and anything Walmart has nothing for is listed to add by hand.
-**Open Walmart Cart** opens Walmart with those products in the cart at that store, where Walmart shows the real prices and stock before checkout.
-The products a family opened the cart with are remembered, so next week's list picks them again without searching.
+**Sending the list** - a cart button joins Print and Share beside **To buy**, and opens one pop-up for every store.
+The first time, the family types its ZIP code and picks its store from the ones nearby, each under the name its own chain gives it (Harris Teeter, Kroger, Ralphs, King Soopers, Fry's and so on).
+Each item on the list is then matched to a product at that store, with its photo and price; **Change** offers other matches or leaves the item off the cart, and anything the store has nothing for is listed to add by hand.
+Where no store can be reached near a ZIP code, the pop-up says so and offers Share and Print instead.
 
-**How it works** - Walmart's product API needs every request signed with a private key, so the lookups run in Cloud Functions (`functions/`), never on the phone:
+### Stores
+
+A store comes from a **provider** on the server.
+Each provider answers the same three questions (which stores are near a ZIP code, which products match a list item there, and how the list reaches the cart) and keeps its own rules, so adding a retailer is a new provider in `functions/` and the page's pop-up does not change.
+`STORE_PROVIDERS` says which are switched on.
+
+| Provider | Stores | How the list reaches the cart | Remembers chosen products | On |
+|---|---|---|---|---|
+| `kroger` | the Kroger family: Kroger, Harris Teeter, Ralphs, King Soopers, Fry's, QFC, Fred Meyer, Mariano's, Food 4 Less and the rest | the family signs in to its store account once, and the server adds the products to that cart | no | yes |
+| `walmart` | Walmart | a cart link opens on walmart.com with the products in it | yes | no, until Walmart's product search works |
+
+Prices are only ever shown for the one store a family picked, never side by side across retailers.
+
+### The Kroger family of stores
+
+One Kroger developer app ("Dinner Decisions", Production) covers every chain.
+Kroger's own list of chains says which ones take pickup or delivery orders, and only those are offered, so its fuel centers, jewelers, clinics and convenience stores never appear.
+
+**Signing in** - the first send shows **Sign In to Harris Teeter** (or whichever chain).
+A tap prepares a link to the store's own sign-in page, where the shopper signs in and allows Dinner Decisions to add to their cart; that is all it asks for (`cart.basic:write`), never the shopper's profile.
+The store sends the shopper back to `https://dinnerdecisions.app/store/kroger/callback`, which Firebase Hosting hands to the `storeCallback` function.
+It finds the family from a one-time code made when the sign-in started, good for ten minutes, so it works even when an iPhone home-screen app opens the sign-in in Safari; the pop-up moves on by itself once the server has recorded the sign-in.
+**Add to Harris Teeter Cart** then adds one of each chosen product, and **Open Harris Teeter Cart** opens the cart on that chain's own site.
+**Manage** shows the store account and a **Sign Out** button.
+
+**What is kept, and what is not** - Kroger's developer rules (Acceptable Use and Terms on developer.kroger.com) shape this, and the tests check it:
+
+- Names, prices and photos are shown exactly as Kroger returns them: names in full, photos uncropped.
+- Nothing Kroger returns is stored or cached. The family's store is kept as its id alone (no ZIP code, name or address), and the server asks Kroger for its name each time the pop-up opens.
+- Chosen products are not remembered; every week's list is searched afresh.
+- Nothing is added to a cart except on a tap of the button that names the cart.
+- Chain names appear as plain text. The chains' logos need Kroger's partnership approval in a paid feature and are not used.
+- Each pop-up says Dinner Decisions is not affiliated with the store.
+
+**The shopper's tokens** - the sign-in ends with a refresh token, which is what lets the server add to the cart later.
+It is kept in `households/<hid>/private/kroger`, which no phone can read, and is encrypted there with a key that lives only in Secret Manager (`functions/tokenbox.js`), so a copy of the database holds nothing usable; the nightly backup is such a copy.
+A refresh token works once and lasts six months, so the server replaces it at each use, one refresh at a time per family.
+Signing out, leaving Easy Mode or deleting the family deletes it.
+
+**Limits** - Kroger allows the whole app 10,000 product calls, 1,600 store calls and 5,000 cart calls a day, shared by every family.
+A 20-item list is about 20 product calls, so that is roughly 400 lists a day.
+Each family is capped per day (300 product searches, 60 store lookups, 20 lists sent, 15 sign-ins started), and the app stops a little short of Kroger's own limits with a plain "try again tomorrow" (`config/krogerUsage`).
+
+### Server functions
+
+Every lookup needs keys the page must not hold, so they all run in Cloud Functions (`functions/`), never on the phone:
 
 | Function | Does |
 |---|---|
 | `joinPlusBeta`, `leavePlusBeta` | takes or gives back a beta spot; writes `billing/plan` |
-| `walmartStores` | ZIP code to nearby Walmart stores |
-| `walmartMatch` | the list's items to Walmart products, or the family's remembered ones |
-| `familyDeleted` | when a family is deleted, gives its spot back and removes its server-only records |
+| `storeFind` | ZIP code to nearby stores, across the providers that are on |
+| `storeMatch` | the list's items to products at the family's store |
+| `storeSignIn` | starts a store sign-in and returns the link to the store's own sign-in page |
+| `storeCallback` | where the store sends the shopper back; records the sign-in (a plain web address, not a callable) |
+| `storeSend` | adds the chosen products to the signed-in shopper's cart |
+| `storeSignOut` | deletes the family's store tokens |
+| `familyDeleted` | when a family is deleted, gives its spot back and removes its server-only records, store tokens included |
 
-Each one checks that the calling phone is a member of the family it names, and the Walmart ones that the family has Easy Mode.
-Walmart lookups are capped at 300 per family per day, so nobody can run through the shared API allowance.
-The Walmart consumer id and private key are in Secret Manager (`WALMART_CONSUMER_ID`, `WALMART_PRIVATE_KEY`); the key version is `WALMART_KEY_VERSION`, default 1.
+Each callable checks that the calling phone is a member of the family it names and that the family has Easy Mode, and requires the App Check pass.
+`storeCallback` is reached by a browser coming back from the store, so it trusts only the one-time code from `storeSignIn`.
+
+Secrets are in Secret Manager: `KROGER_CLIENT_ID`, `KROGER_CLIENT_SECRET`, `KROGER_TOKEN_KEY` (32 random bytes in base64, which locks the store tokens), and for Walmart `WALMART_CONSUMER_ID` and `WALMART_PRIVATE_KEY` (the key version is `WALMART_KEY_VERSION`, default 1).
+All five must exist for a deploy, whichever providers are on.
 The beta's size is `config/plusBeta` (`cap`, default 10, and the families in it), which only the server and `admin/plus.mjs` can change.
 
 ```bash
-mise run functions-test     # signing and parsing, no network
+mise run functions-test     # parsing, signing, sign-in and the token lock, no network
 mise run functions-deploy   # publish the functions (Blaze, secrets set first)
 ```
 
 **Launching the beta** (in this order, only with Mike's go):
 
-1. Put the Walmart consumer id and private key into Secret Manager with `npx firebase functions:secrets:set WALMART_CONSUMER_ID` and `... WALMART_PRIVATE_KEY --data-file <path to private_key.pem>`, run by Mike himself so the key never passes through a chat.
-2. `mise run rules-deploy`, then `mise run functions-deploy`.
-3. Set the effective date on `terms.html` and `privacy.html` (they describe Easy Mode and what goes to Walmart), and `currentPolicy()` in `index.html` to the same date, so every family sees the "updated" line.
-4. `mise run site-deploy` from this branch (it contains the legal pages from `main`), then push it to `main` so GitHub matches.
-5. `mise run live-check`, and one real list sent to a real Walmart cart on a phone.
+1. On the Kroger developer app, add the redirect address `https://dinnerdecisions.app/store/kroger/callback`, and fill in the homepage, Terms and Privacy links shown on Kroger's consent screen.
+2. Put the secrets into Secret Manager, run by Mike himself so no key passes through a chat: `npx firebase functions:secrets:set KROGER_CLIENT_ID`, `... KROGER_CLIENT_SECRET`, `... KROGER_TOKEN_KEY` (a fresh `openssl rand -base64 32`), `... WALMART_CONSUMER_ID` and `... WALMART_PRIVATE_KEY --data-file <path to private_key.pem>`.
+3. `mise run rules-deploy`, then `mise run functions-deploy`.
+4. Set the effective date on `terms.html` and `privacy.html` (they describe Easy Mode and what goes to each store), and `currentPolicy()` in `index.html` to the same date, so every family sees the "updated" line.
+5. `mise run site-deploy` from this branch (it contains the legal pages from `main`, and the Hosting route to `storeCallback`, which needs the function deployed first), then push it to `main` so GitHub matches.
+6. `mise run live-check`, and one real list sent to a real store cart on a phone.
 
 ## Installing it on a phone
 
@@ -215,7 +266,7 @@ Four products are switched on and the rest are deliberately off:
 | Cloud Firestore | on | the shared data, with realtime listeners |
 | Anonymous Authentication | on | gives every visitor an identity without an account |
 | Firebase Hosting | on | serves the app at dinnerdecisions.app |
-| Cloud Functions | on | Easy Mode: the beta sign-up and the Walmart lookups |
+| Cloud Functions | on | Easy Mode: the beta sign-up, the store lookups, and the store sign-in and cart |
 
 **Anonymous auth** means nobody signs up and nobody has a password. On first load the SDK silently mints an identity for that browser and hands back a token. It exists so the rules have something to check - it is not a login, and it does not identify a *person*. Which family member a phone is picking as is a separate thing entirely, chosen from the roster and remembered in that device's `localStorage`.
 
@@ -343,9 +394,14 @@ Everything hangs off a household, so the app touches only two top-level collecti
 | `households/<hid>/votes` | `<weekId>__<personId>` | one document per person per week, holding an array of meal ids |
 | `households/<hid>/weeks` | `<weekId>` | the meals locked into that week's plan |
 | `households/<hid>/billing` | `plan` | `status` (`beta`, later `active`) and `since`, while the family has Easy Mode. Members read it; **only the server writes it** |
-| `households/<hid>/store` | `walmart` | the family's Walmart: `storeId`, `name`, `address`, `zip` |
-| `households/<hid>/matches` | item key from the server | the Walmart product chosen for a list item: `itemId`, `name`, `price`, `image` (https from Walmart's image servers only) |
+| `households/<hid>/store` | `choice` | the family's store: `provider` and `storeId`. A Kroger-family store is kept as its id alone; a Walmart store also keeps `name`, `address`, `zip` |
+| `households/<hid>/store` | `kroger` | `linked` and `since`, while the family is signed in to its store account. Members read it; **only the server writes it** |
+| `households/<hid>/private` | `kroger` | the family's store tokens, encrypted (`box`). **Server only**: `private/` is closed to every phone |
+| `households/<hid>/private` | `usage` | the day's count of store calls. Server only |
+| `households/<hid>/matches` | item key from the server | the Walmart product chosen for a list item: `itemId`, `name`, `price`, `image` (https from Walmart's image servers only). Never written for a Kroger-family store |
 | `config` | `plusBeta` | the beta's `cap` and its families. Server only |
+| `config` | `krogerUsage` | the day's count of Kroger calls across every family. Server only |
+| `storeSignin` | one-time code | a store sign-in in progress: the family, the phone that started it, the proof key and when it expires. Server only, deleted when used |
 
 `allow list: if false` on `households` and on `invites` are the most load-bearing lines in `firestore.rules`.
 Without the first, one query returns every household id in the project; without the second, every code.
@@ -368,15 +424,18 @@ privacy.html, terms.html, delete.html, accessibility.html
 robots.txt, sitemap.xml  for search engines; add new public pages to the sitemap
 site.webmanifest      home-screen name and icons
 firestore.rules       the security rules; mise run rules-deploy publishes them
-functions/            Cloud Functions for Easy Mode: the beta and the Walmart lookups
-firebase.json         emulator ports, the rules file and Hosting headers
+functions/            Cloud Functions for Easy Mode: the beta, the stores (kroger.js,
+                      walmart.js) and the lock on store tokens (tokenbox.js)
+firebase.json         emulator ports, the rules file, Hosting headers and the route
+                      to the store sign-in's return address
 scripts/build-site.mjs  copies the served files into dist/ for Hosting
 tests/rules.test.mjs  every rule against the emulator, negative cases first
 tests/e2e/            two- and three-phone browser tests, and screenshots
 tests/live/           a smoke test of the deployed site; mise run live-check
 tests/serve.mjs       a static server with an ETag, like the real host
 tests/fake-walmart.mjs  a pretend Walmart API for the browser tests
-scripts/test-walmart-keys.mjs  a throwaway Walmart key pair for each test run
+tests/fake-kroger.mjs   a pretend Kroger: stores, products, sign-in and carts
+scripts/test-keys.mjs   throwaway keys for the pretend stores, made for each test run
 icons/                home-screen and favicon PNGs, generated from icon.typ,
                       and og-image.png, the link preview card, from og.html
 diagrams/             Typst sources and rendered SVGs
@@ -394,7 +453,11 @@ mise run e2e                   # phones in a browser against the emulators
 ```
 
 `npm install` in `functions/` once as well; the browser tests run the server functions in the Functions emulator.
-They talk to a pretend Walmart (`tests/fake-walmart.mjs`) that checks every request's signature against a key pair made fresh for each run, so the real Walmart and the real key are never involved.
+They talk to a pretend Walmart (`tests/fake-walmart.mjs`) that checks every request's signature against a key pair made fresh for each run, and a pretend Kroger (`tests/fake-kroger.mjs`) with its own sign-in page, one-time codes and carts, so the real stores, the real keys and real shoppers' carts are never involved.
+
+`mise run store-demo -- --keys "<path to kroger.env>"` runs the same local app against the real Kroger family of stores instead of the pretend one, for a real sign-in and a real cart add before anything is deployed.
+Families stay throwaway; only the store is real.
+The script's header says which two settings files it swaps while it runs and puts back when it stops.
 
 `mise` installs the Java the emulator needs, locally to this project.
 Both suites run against the Firebase emulators under the throwaway project id `demo-dinner-decisions`, so no test ever touches a real family.
