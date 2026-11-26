@@ -4159,7 +4159,10 @@
     } else if (SEND.signIn) {
       foot.innerHTML =
         '<a class="btn btn-primary" id="storeSignInGo" href="' + esc(SEND.signIn) + '" target="_blank" rel="noopener">Continue to ' + who + "</a>" +
-        fine(who + "&rsquo;s own sign-in page opens. Sign in there, then come back here.") +
+        // Every chain in the Kroger family signs in on a page that says Kroger.
+        fine(SEND.store.chainName === "Kroger"
+          ? "Kroger&rsquo;s own sign-in page opens. Sign in there, then come back here."
+          : "The sign-in page says Kroger, which " + who + " is part of. Sign in there with your " + who + " account, then come back here.") +
         fine("Dinner Decisions is not affiliated with " + who + ".");
     } else {
       foot.innerHTML =

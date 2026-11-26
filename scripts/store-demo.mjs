@@ -22,7 +22,7 @@
 //                            registered on the Kroger developer app
 // A small forwarder on port 3000 hands that address to the emulator's
 // storeCallback, as Firebase Hosting does for the live address. Both files
-// are put back when this stops (Ctrl+C).
+// are put back when this stops: Ctrl+C, or open http://localhost:3000/stop.
 
 import { createServer } from "node:http";
 import { spawn } from "node:child_process";
@@ -78,9 +78,14 @@ fs.writeFileSync(ENV_FILE,
   "# Written by scripts/store-demo.mjs for a run against the real Kroger; it is\n" +
   "# put back when that run stops. If you are reading this and no demo is\n" +
   "# running, restore this file: git checkout -- functions/.env.local\n" +
+  // Every setting is spelled out: the emulator stops to ask for any it is
+  // not given, and nobody is there to answer.
+  "KROGER_BASE=https://api.kroger.com\n" +
   "KROGER_REDIRECT=http://localhost:3000/callback\n" +
   `APP_URL=${APP}\n` +
-  "STORE_PROVIDERS=kroger\n");
+  "STORE_PROVIDERS=kroger\n" +
+  "WALMART_BASE=https://developer.api.walmart.com\n" +
+  "WALMART_KEY_VERSION=1\n");
 
 const children = [];
 function run(command, commandArgs) {
@@ -91,9 +96,15 @@ function run(command, commandArgs) {
 }
 
 // Kroger sends the shopper back to localhost:3000/callback; pass it on to
-// the function, query and all. Nothing else is answered.
+// the function, query and all. /stop ends the demo from this computer, for
+// when it was started somewhere Ctrl+C cannot reach. Nothing else is answered.
 const forward = (req, res) => {
   const url = new URL(req.url, "http://localhost:3000");
+  if (url.pathname === "/stop") {
+    res.writeHead(200, { "Content-Type": "text/plain" }).end("Stopping the store demo.");
+    stop(0);
+    return;
+  }
   if (url.pathname !== "/callback") {
     res.writeHead(404, { "Content-Type": "text/plain" }).end("Not found");
     return;
