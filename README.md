@@ -92,7 +92,8 @@ In the code and the database it is still called `plus` (`billing/plan`, `joinPlu
 The server decides whether there is a spot and records it; a phone cannot give itself Easy Mode.
 **Leave Easy Mode** gives the spot back, disconnects the family's store accounts, and keeps the stores it picked in case it returns.
 
-**Connecting stores, once** - **Store Accounts** lists every store on offer (Kroger, Harris Teeter, Food 4 Less), and a family connects each one it shops at.
+**Connecting stores, once** - **Store Accounts** lists every store on offer (Kroger, Harris Teeter, Food 4 Less), each with a **+** to connect it, and a family connects each one it shops at.
+The list is the same for every family: it comes from the server's list of chains, not from anything a phone has saved.
 It is in the name drop-down (**Connect Store Accounts**) and in Manage, on phones with Manage unlocked.
 Manage works here as it does everywhere else (Mike's call, Nov 26, 2026): the Manage code keeps these screens off the other phones in the house, and the server lets any phone in the family use the family's store accounts.
 Connecting is two steps: type a ZIP code and pick the store, then sign in on the store's own page.
@@ -153,8 +154,16 @@ The page it shows links back to the app at `#accounts`, which opens Store Accoun
 - Nothing Kroger returns is stored or cached. A family's store is kept as its id alone (no ZIP code, name or address), and the server asks Kroger for its name each time it is shown.
 - Chosen products are not remembered; every week's list is searched afresh.
 - Nothing is added to a cart except on a tap of the button that names the cart.
-- Chain names appear as plain text. The chains' logos need Kroger's partnership approval and are not used.
+- Chain names always appear as plain text. Their logos are behind one switch (see below).
 - Each pop-up says Dinner Decisions is not affiliated with the store.
+
+**Logos** - Store Accounts can show each chain's logo at the left of its row, and the "which store" list beside each store.
+The files are in `icons/stores/`, exactly as Kroger publishes them on its Branding Guidelines page for developers, and are shown whole and unaltered on white.
+Kroger allows these logos in an add-to-cart experience only while it does not make money, directly or indirectly; a paid app has to ask for a partnership first.
+So they are behind one switch on the server, `STORE_LOGOS`, which is **off unless set to `on`** (in `functions/.env` for a deploy; the tests and `store-demo` turn it on).
+Turning it on for the free beta is Mike's call.
+It has to be off again before Easy Mode takes payment, unless Kroger has agreed in writing.
+With it off the rows are the same without the logo box.
 
 **The shopper's tokens** - a sign-in ends with a refresh token, which is what lets the server add to the cart later.
 Each account's is kept in `households/<hid>/private/store-<chain>`, which no phone can read, and is encrypted there with a key that lives only in Secret Manager (`functions/tokenbox.js`), so a copy of the database holds nothing usable; the nightly backup is such a copy.

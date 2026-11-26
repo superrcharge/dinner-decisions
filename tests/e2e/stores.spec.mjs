@@ -86,6 +86,23 @@ test("connect Harris Teeter once in Store Accounts; after that the cart button s
   await expect(ana.locator(".acct-name")).toHaveText(["Kroger", "Harris Teeter", "Food 4 Less", "Walmart"]);
   await expect(ana.locator(".acct-sub")).toHaveText(["Not connected", "Not connected", "Not connected", "Not connected"]);
   await expect(ana.locator("#acctList")).not.toContainText(/Ralphs|Fuel|Clinic|Jewel/);
+  // Each chain's own logo at the far left (logos are switched on for the
+  // tests), shown whole, and a + to connect it.
+  for (const [chain, file] of [["kroger", "kroger.svg"], ["hart", "harristeeter.svg"], ["food4less", "food4less.svg"]]) {
+    const logo = acct(ana, chain).locator(".acct-logo img");
+    await expect(logo).toHaveAttribute("src", "icons/stores/" + file);
+    await expect.poll(() => logo.evaluate((i) => i.complete && i.naturalWidth > 0)).toBe(true);
+    const fits = await logo.evaluate((i) => {
+      const box = i.parentElement.getBoundingClientRect(), img = i.getBoundingClientRect();
+      const ratio = (img.width / img.height) / (i.naturalWidth / i.naturalHeight);
+      return img.left >= box.left && img.right <= box.right && img.top >= box.top && img.bottom <= box.bottom && Math.abs(ratio - 1) < 0.03;
+    });
+    expect(fits, chain + " logo is whole and not stretched").toBe(true);
+    expect(await acct(ana, chain).evaluate((row) => row.firstElementChild.classList.contains("acct-logo"))).toBe(true);
+  }
+  await expect(acct(ana, "walmart").locator(".acct-logo")).toHaveCount(0);
+  await expect(acct(ana, "hart").locator("[data-acctconnect]")).toHaveAttribute("aria-label", "Connect Harris Teeter");
+  await expect(acct(ana, "hart").locator("[data-acctconnect] svg")).toHaveCount(1);
   await ana.click("#dlgCancel");
 
   // The same sheet from the name menu.

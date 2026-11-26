@@ -65,6 +65,11 @@ const KROGER_BASE = defineString("KROGER_BASE", { default: KROGER_DEFAULT_BASE }
 const KROGER_REDIRECT = defineString("KROGER_REDIRECT", { default: "https://dinnerdecisions.app/store/kroger/callback" });
 const APP_URL = defineString("APP_URL", { default: "https://dinnerdecisions.app/" });
 const STORE_PROVIDERS = defineString("STORE_PROVIDERS", { default: "kroger" });
+// Whether the chains' logos are shown in Store Accounts. Kroger's Branding
+// Guidelines allow them in an add-to-cart experience only while it makes no
+// money, directly or indirectly; a paid Easy Mode needs Kroger's written
+// approval first. Off unless set to "on".
+const STORE_LOGOS = defineString("STORE_LOGOS", { default: "off" });
 
 const STORE_SECRETS = [WALMART_CONSUMER_ID, WALMART_PRIVATE_KEY, KROGER_CLIENT_ID, KROGER_CLIENT_SECRET, KROGER_TOKEN_KEY];
 const KROGER_SECRETS = [KROGER_CLIENT_ID, KROGER_CLIENT_SECRET, KROGER_TOKEN_KEY];
@@ -328,7 +333,7 @@ export const storeAccounts = onCall({ ...CALL, secrets: STORE_SECRETS }, async (
       picked: !!w, linked: !!w
     });
   }
-  return { accounts };
+  return { accounts, logos: STORE_LOGOS.value() === "on" };
 });
 
 function listItems(req) {

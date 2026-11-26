@@ -16,7 +16,7 @@ const STRIP_COMMENTS = new Set(["privacy.html", "terms.html", "delete.html", "ac
 
 if (!existsSync("index.html")) throw new Error("run from the repo root");
 rmSync(OUT, { recursive: true, force: true });
-mkdirSync(OUT + "/icons", { recursive: true });
+mkdirSync(OUT + "/icons/stores", { recursive: true });
 
 const copied = [];
 for (const f of [...PAGES, "site.webmanifest", "robots.txt", "sitemap.xml"]) {
@@ -30,5 +30,10 @@ for (const f of [...PAGES, "site.webmanifest", "robots.txt", "sitemap.xml"]) {
 }
 for (const f of readdirSync("icons")) {
   if (f.endsWith(".png")) { cpSync("icons/" + f, OUT + "/icons/" + f); copied.push("icons/" + f); }
+}
+// The chains' logos for Store Accounts, shown only where the server has
+// logos switched on (STORE_LOGOS in functions/index.js).
+for (const f of readdirSync("icons/stores")) {
+  if (f.endsWith(".svg")) { cpSync("icons/stores/" + f, OUT + "/icons/stores/" + f); copied.push("icons/stores/" + f); }
 }
 console.log("dist/: " + copied.join(", "));
