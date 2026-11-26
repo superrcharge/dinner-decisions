@@ -270,23 +270,30 @@ service cloud.firestore {
                       && !existsAfter(/databases/$(database)/documents/households/$(hid));
       }
 
-      // The family's chosen store, picked by ZIP code on a phone. What may be
-      // kept depends on whose store it is.
+      // The stores a family has set up, one per chain, each picked by ZIP
+      // code on a phone: stores/hart is its Harris Teeter, stores/kroger its
+      // Kroger, stores/walmart its Walmart. What may be kept depends on
+      // whose store it is.
       //
-      // A Kroger-family store (Kroger, Harris Teeter, Food 4 Less)
-      // is kept as its id and nothing else: Kroger does not allow storing
-      // where a shopper is, so no ZIP code, name or address is written, and
-      // the server asks Kroger for the store's name each time. A Walmart
-      // store keeps its name, address and ZIP code as before.
-      match /store/choice {
-        allow get: if isMember(hid);
+      // A Kroger-family store (Kroger, Harris Teeter, Food 4 Less) is kept
+      // as its id and nothing else: Kroger does not allow storing where a
+      // shopper is, so no ZIP code, name or address is written, and the
+      // server asks Kroger for the store's name each time. Which chains are
+      // offered, and that a store really belongs to the chain it is filed
+      // under, the server checks before using it. A Walmart store keeps its
+      // name, address and ZIP code as before.
+      match /stores/{chain} {
+        allow read: if isMember(hid);
         allow create, update: if isMember(hid)
+                              && chain.matches('^[a-z0-9]{1,20}$')
                               && optString(request.resource.data, 'updatedAt', 40)
                               && ((request.resource.data.provider == 'kroger'
+                                   && chain != 'walmart'
                                    && request.resource.data.keys().hasOnly(['provider', 'storeId', 'updatedAt'])
                                    && request.resource.data.storeId is string
                                    && request.resource.data.storeId.matches('^[0-9A-Za-z]{8}$'))
                                   || (request.resource.data.provider == 'walmart'
+                                      && chain == 'walmart'
                                       && request.resource.data.keys().hasOnly(['provider', 'storeId', 'name', 'address', 'zip', 'updatedAt'])
                                       && request.resource.data.storeId is string
                                       && request.resource.data.storeId.matches('^[0-9]{1,10}$')
@@ -296,15 +303,16 @@ service cloud.firestore {
         allow delete: if isMember(hid);
       }
 
-      // LOAD-BEARING. Whether the family is signed in to its store account.
-      // Only the server writes it, after the store itself has confirmed the
-      // sign-in (storeCallback), so no phone can claim an account it did not
-      // sign in to. The tokens themselves are in private/kroger, which has
-      // no rule and is closed to every phone. A phone may delete this only
-      // on the way out with the household itself, as with billing/plan;
-      // signing out is the server's storeSignOut.
-      match /store/kroger {
-        allow get: if isMember(hid);
+      // LOAD-BEARING. Which store accounts the family is signed in to, one
+      // record per chain. Only the server writes them, after the store
+      // itself has confirmed the sign-in (storeCallback), so no phone can
+      // claim an account it did not sign in to. The tokens themselves are in
+      // private/store-<chain>, which has no rule and is closed to every
+      // phone. A phone may delete these only on the way out with the
+      // household itself, as with billing/plan; disconnecting an account is
+      // the server's storeSignOut.
+      match /links/{chain} {
+        allow read: if isMember(hid);
         allow create, update: if false;
         allow delete: if isMember(hid)
                       && !existsAfter(/databases/$(database)/documents/households/$(hid));

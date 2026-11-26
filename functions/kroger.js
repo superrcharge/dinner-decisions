@@ -57,11 +57,14 @@ export const CHAINS_OFFERED = [
 // Kroger's list holds too. Keyed by the code a store carries ("HART"), with
 // the chain's own name ("Harris Teeter").
 export function parseChains(body, offered = CHAINS_OFFERED) {
-  const out = new Map();
+  const found = new Map();
   for (const c of (body && Array.isArray(body.data) ? body.data : [])) {
     const chain = parseChain(c);
-    if (chain && offered.includes(chain.code)) out.set(chain.code, chain);
+    if (chain) found.set(chain.code, chain);
   }
+  // In the list's own order, which is the order families see them in.
+  const out = new Map();
+  for (const code of offered) if (found.has(code)) out.set(code, found.get(code));
   return out;
 }
 
@@ -75,7 +78,22 @@ export function parseChain(c) {
   const can = c.modalityCapabilities || {};
   if (!code || !name || !/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(domain) || domain.length > 80) return null;
   if (can.curbside !== true && can.delivery !== true) return null;
-  return { code, name, domain };
+  return { code, slug: chainSlug(code), name, domain };
+}
+
+// The short name a chain's records are kept under: "HART" is "hart".
+export function chainSlug(code) {
+  return String(code || "").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 20);
+}
+
+// A place a family shops at, rather than one that only carries the chain's
+// name. Kroger lists its fuel centers ("Kroger Fuel - Harpers Point Fuel":
+// Gas Station, Tobacco) and its delivery warehouses ("Kroger - - Atlanta
+// Shed": no departments at all) under the same chain code as its stores.
+const FUEL_ONLY = /gas station|fuel|tobacco|car wash|propane|diesel|kerosene/i;
+export function isGroceryStore(s) {
+  const names = Array.isArray(s && s.departments) ? s.departments.map((d) => String((d && d.name) || "")) : [];
+  return names.length > 0 && !names.every((n) => FUEL_ONLY.test(n));
 }
 
 function parseStore(s, chains) {
@@ -83,14 +101,14 @@ function parseStore(s, chains) {
   const chain = chains.get(text(s.chain, 40));
   const id = String(s.locationId || "");
   const name = text(s.name, 120);
-  if (!chain || !/^[0-9A-Za-z]{8}$/.test(id) || !name) return null;
+  if (!chain || !/^[0-9A-Za-z]{8}$/.test(id) || !name || !isGroceryStore(s)) return null;
   const a = s.address || {};
   const cityLine = [text(a.city, 60), [text(a.state, 20), text(a.zipCode, 10)].filter(Boolean).join(" ")].filter(Boolean).join(", ");
   return {
     id,
     name,
     address: [text(a.addressLine1, 100), cityLine].filter(Boolean).join(", ").slice(0, 200),
-    chain: chain.code,
+    chain: chain.slug,
     chainName: chain.name,
     domain: chain.domain
   };
@@ -149,6 +167,9 @@ export function parseProducts(body, max = 5) {
       name: text(p && p.description, 200),
       size: text(item.size, 40),
       price: price(item),
+      // Sold by weight: the price is for the size shown ("$7.99 for 1 lb"),
+      // not for the pack, which the store weighs and prices at checkout.
+      byWeight: item.soldBy === "WEIGHT",
       image: productImage(p && p.images),
       orderable: !f || f.curbside === true || f.delivery === true
     };
@@ -258,12 +279,14 @@ export function krogerClient({ base = DEFAULT_BASE, clientId, clientSecret, fetc
   return {
     chains,
 
-    async stores(zip) {
+    // Nearest first, as Kroger gives them. With `only`, one chain's stores.
+    async stores(zip, only) {
       const [found, known] = await Promise.all([
         get("/v1/locations", { "filter.zipCode.near": zip, "filter.radiusInMiles": "20", "filter.limit": "40" }),
         chains()
       ]);
-      return parseStores(found, known);
+      const mine = only ? new Map([...known].filter(([, c]) => c.slug === only)) : known;
+      return parseStores(found, mine);
     },
 
     // null when Kroger no longer has the store, or its chain is not offered.

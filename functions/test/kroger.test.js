@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import {
   krogerClient, parseChains, parseStores, parseStoreDetails, parseProducts, productImage, safeImage,
-  searchTerm, cartUrl, cartBody, pkce, authorizeUrl, KrogerError, CART_SCOPE, CHAINS_OFFERED
+  searchTerm, cartUrl, cartBody, pkce, authorizeUrl, KrogerError, CART_SCOPE, CHAINS_OFFERED, chainSlug, isGroceryStore
 } from "../kroger.js";
 import { seal, open } from "../tokenbox.js";
 
@@ -24,6 +24,8 @@ const CHAINS = { data: [
   null
 ] };
 
+const GROCERY = [{ departmentId: "94", name: "Pickup" }, { departmentId: "02", name: "Deli" }, { departmentId: "50", name: "Gas Station" }];
+
 const STORE = {
   locationId: "09700025", chain: "HART", name: "Harris Teeter - Highland Centre",
   address: { addressLine1: "2800 Raeford Rd", city: "FAYETTEVILLE", state: "NC", zipCode: "28303", county: "CUMBERLAND COUNTY" },
@@ -33,10 +35,11 @@ const STORE = {
 test("only the chains on the list are offered: Kroger, Harris Teeter and Food 4 Less, each under its own name", () => {
   assert.deepEqual(CHAINS_OFFERED, ["KROGER", "HART", "FOOD4LESS"]);
   const chains = parseChains(CHAINS);
-  assert.deepEqual([...chains.keys()], ["HART", "KROGER", "FOOD4LESS"]);
-  assert.deepEqual(chains.get("HART"), { code: "HART", name: "Harris Teeter", domain: "harristeeter.com" });
+  assert.deepEqual([...chains.keys()], ["KROGER", "HART", "FOOD4LESS"]); // the list's own order
+  assert.deepEqual(chains.get("HART"), { code: "HART", slug: "hart", name: "Harris Teeter", domain: "harristeeter.com" });
+  assert.equal(chainSlug("PICK N SAVE"), "picknsave");
   // The name its own stores carry, not Kroger's short form "Food4Less".
-  assert.deepEqual(chains.get("FOOD4LESS"), { code: "FOOD4LESS", name: "Food 4 Less", domain: "food4less.com" });
+  assert.deepEqual(chains.get("FOOD4LESS"), { code: "FOOD4LESS", slug: "food4less", name: "Food 4 Less", domain: "food4less.com" });
   // Ralphs and King Soopers take orders too, and are left out all the same.
   assert.equal(chains.has("RALPHS"), false);
   assert.equal(chains.has("KINGSOOPERS"), false);
@@ -45,7 +48,7 @@ test("only the chains on the list are offered: Kroger, Harris Teeter and Food 4 
 });
 
 test("the list of chains is the one place to change: a chain added to it is offered, and being on it is not enough for a fuel center", () => {
-  assert.deepEqual([...parseChains(CHAINS, ["RALPHS", "HART"]).keys()], ["HART", "RALPHS"]);
+  assert.deepEqual([...parseChains(CHAINS, ["RALPHS", "HART"]).keys()], ["RALPHS", "HART"]);
   assert.equal(parseChains(CHAINS, []).size, 0);
   // Still has to have a website and take pickup or delivery orders.
   assert.equal(parseChains(CHAINS, ["SHELL COMPANY", "JEWELRY", "COPPS", "SNEAKY"]).size, 0);
@@ -53,12 +56,26 @@ test("the list of chains is the one place to change: a chain added to it is offe
 
 test("a store of a chain that is not offered is never listed, and cannot be opened by its id", () => {
   const chains = parseChains(CHAINS);
-  const ralphs = { locationId: "70300196", chain: "RALPHS", name: "Ralphs - Cherry Carson", address: { addressLine1: "2250 E Carson St", city: "Long Beach", state: "CA", zipCode: "90807" } };
-  const f4l = { locationId: "70400379", chain: "FOOD4LESS", name: "Food 4 Less - Gateway Plaza SC", address: { addressLine1: "1900 W Rosecrans Ave", city: "Compton", state: "CA", zipCode: "90220" } };
+  const ralphs = { locationId: "70300196", chain: "RALPHS", name: "Ralphs - Cherry Carson", address: { addressLine1: "2250 E Carson St", city: "Long Beach", state: "CA", zipCode: "90807" }, departments: GROCERY };
+  const f4l = { locationId: "70400379", chain: "FOOD4LESS", name: "Food 4 Less - Gateway Plaza SC", address: { addressLine1: "1900 W Rosecrans Ave", city: "Compton", state: "CA", zipCode: "90220" }, departments: GROCERY };
   assert.deepEqual(parseStores({ data: [ralphs, f4l] }, chains).map((s) => s.name), ["Food 4 Less - Gateway Plaza SC"]);
   assert.deepEqual(parseStores({ data: [ralphs] }, chains), []);
   assert.equal(parseStoreDetails({ data: ralphs }, chains), null);
   assert.equal(parseStoreDetails({ data: f4l }, chains).chainName, "Food 4 Less");
+  assert.equal(parseStoreDetails({ data: f4l }, chains).chain, "food4less");
+});
+
+test("a fuel center or a delivery warehouse is not a store, whatever chain's name it carries", () => {
+  assert.equal(isGroceryStore({ departments: GROCERY }), true); // a store with a gas station is still a store
+  assert.equal(isGroceryStore({ departments: [{ name: "Gas Station" }, { name: "Tobacco" }] }), false);
+  assert.equal(isGroceryStore({ departments: [{ name: "Fuel Center" }] }), false);
+  assert.equal(isGroceryStore({ departments: [] }), false);
+  assert.equal(isGroceryStore({}), false);
+  assert.equal(isGroceryStore(null), false);
+  const chains = parseChains(CHAINS);
+  const fuel = { locationId: "01400901", chain: "KROGER", name: "Kroger - Reed Hartman Fuel", departments: [{ name: "Gas Station" }, { name: "Tobacco" }] };
+  assert.deepEqual(parseStores({ data: [fuel] }, chains), []);
+  assert.equal(parseStoreDetails({ data: fuel }, chains), null); // nor can one be opened by its id
 });
 
 test("stores keep Kroger's own name and address, and fuel centers and jewelers are left out", () => {
@@ -69,12 +86,17 @@ test("stores keep Kroger's own name and address, and fuel centers and jewelers a
     { locationId: "01480265", chain: "SHELL COMPANY", name: "Shell Company" },
     { locationId: "70200001", chain: "JEWELRY", name: "Fred Meyer Jewelers" },
     { locationId: "<script>", chain: "HART", name: "bad id" },
-    { locationId: "01400413", chain: "KROGER", name: "Kroger - Loveland", address: { addressLine1: "800 Loveland-Madeira Rd", city: "Loveland", state: "OH", zipCode: "45140" } },
-    { locationId: "01400414", chain: "KROGER", name: "" }
+    { locationId: "01400413", chain: "KROGER", name: "Kroger - Loveland", address: { addressLine1: "800 Loveland-Madeira Rd", city: "Loveland", state: "OH", zipCode: "45140" }, departments: GROCERY },
+    { locationId: "01400414", chain: "KROGER", name: "", departments: GROCERY },
+    // Carrying a grocery chain's code is not enough: Kroger files its fuel
+    // centers and delivery warehouses under "KROGER" too.
+    { locationId: "01400901", chain: "KROGER", name: "Kroger Fuel - Harpers Point Fuel", address: { addressLine1: "12080 Montgomery Rd" }, departments: [{ departmentId: "1", name: "Tobacco" }, { departmentId: "2", name: "Gas Station" }] },
+    { locationId: "01400902", chain: "KROGER", name: "Kroger - - Atlanta Shed", address: {}, departments: [] },
+    { locationId: "01400903", chain: "KROGER", name: "Kroger - No Departments Listed", address: {} }
   ] }, chains);
   assert.deepEqual(stores, [
-    { id: "09700025", name: "Harris Teeter - Highland Centre", address: "2800 Raeford Rd, FAYETTEVILLE, NC 28303", chain: "HART", chainName: "Harris Teeter", domain: "harristeeter.com" },
-    { id: "01400413", name: "Kroger - Loveland", address: "800 Loveland-Madeira Rd, Loveland, OH 45140", chain: "KROGER", chainName: "Kroger", domain: "kroger.com" }
+    { id: "09700025", name: "Harris Teeter - Highland Centre", address: "2800 Raeford Rd, FAYETTEVILLE, NC 28303", chain: "hart", chainName: "Harris Teeter", domain: "harristeeter.com" },
+    { id: "01400413", name: "Kroger - Loveland", address: "800 Loveland-Madeira Rd, Loveland, OH 45140", chain: "kroger", chainName: "Kroger", domain: "kroger.com" }
   ]);
   assert.deepEqual(parseStores({ data: [] }, chains), []);
   assert.deepEqual(parseStores(null, chains), []);
@@ -101,7 +123,7 @@ const product = (over) => ({
 test("products are passed on as Kroger names them, with today's price, and only ones that can be ordered", () => {
   const out = parseProducts({ data: [
     product(),
-    product({ upc: "0000000004093", description: "Simple Truth Organic®  Yellow Onion", items: [{ price: { regular: 1.99 }, size: "1 lb", fulfillment: { curbside: true, delivery: false } }], images: [] }),
+    product({ upc: "0000000004093", description: "Simple Truth Organic®  Yellow Onion", items: [{ price: { regular: 1.99 }, size: "1 lb", soldBy: "WEIGHT", fulfillment: { curbside: true, delivery: false } }], images: [] }),
     product({ upc: "0000000000001", description: "Shelf only", items: [{ price: { regular: 2 }, fulfillment: { curbside: false, delivery: false, inStore: true } }] }),
     product({ upc: "0000000000002", description: "No price yet", items: [{ size: "each" }] }),
     product({ upc: "12", description: "Short id" }),
@@ -109,9 +131,10 @@ test("products are passed on as Kroger names them, with today's price, and only 
     null
   ] });
   assert.deepEqual(out, [
-    { id: "0001111091682", name: "Yellow Onions In 3lb Bag", size: "3 lb", price: 3, image: "https://www.kroger.com/product/images/small/front/0001111091682" },
-    { id: "0000000004093", name: "Simple Truth Organic® Yellow Onion", size: "1 lb", price: 1.99, image: "" },
-    { id: "0000000000002", name: "No price yet", size: "each", price: null, image: "https://www.kroger.com/product/images/small/front/0001111091682" }
+    { id: "0001111091682", name: "Yellow Onions In 3lb Bag", size: "3 lb", price: 3, byWeight: false, image: "https://www.kroger.com/product/images/small/front/0001111091682" },
+    // Sold by weight: $1.99 is for 1 lb, not for the onion.
+    { id: "0000000004093", name: "Simple Truth Organic® Yellow Onion", size: "1 lb", price: 1.99, byWeight: true, image: "" },
+    { id: "0000000000002", name: "No price yet", size: "each", price: null, byWeight: false, image: "https://www.kroger.com/product/images/small/front/0001111091682" }
   ]);
   assert.deepEqual(parseProducts(null), []);
   assert.equal(parseProducts({ data: Array.from({ length: 9 }, (_, i) => product({ upc: String(1000000000000 + i) })) }, 5).length, 5);

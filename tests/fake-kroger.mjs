@@ -33,8 +33,9 @@ const CHAINS = [
   { name: "THE LITTLE CLINIC", domain: "thelittleclinic.com", modalityCapabilities: none }
 ];
 
-const store = (locationId, chain, name, addressLine1, city, state, zipCode) =>
-  ({ locationId, chain, name, address: { addressLine1, city, state, zipCode }, phone: "9105550100", departments: [{ departmentId: "94", name: "Pickup" }] });
+const AISLES = [{ departmentId: "94", name: "Pickup" }, { departmentId: "02", name: "Deli" }, { departmentId: "50", name: "Gas Station" }];
+const store = (locationId, chain, name, addressLine1, city, state, zipCode, departments = AISLES) =>
+  ({ locationId, chain, name, address: { addressLine1, city, state, zipCode }, phone: "9105550100", departments });
 const STORES = [
   store("09700025", "HART", "Harris Teeter - Highland Centre", "2800 Raeford Rd", "FAYETTEVILLE", "NC", "28303"),
   store("09700999", "HARRIS TEETER FUEL CENTER", "Harris Teeter Fuel Center", "2810 Raeford Rd", "FAYETTEVILLE", "NC", "28303"),
@@ -44,7 +45,14 @@ const STORES = [
 ];
 const ralphs = store("70300196", "RALPHS", "Ralphs - Cherry Carson", "2250 E Carson St", "Long Beach", "CA", "90807");
 const ELSEWHERE = {
-  "45140": [store("01400413", "KROGER", "Kroger - Loveland", "800 Loveland Madeira Rd", "LOVELAND", "OH", "45140")],
+  // As the real Kroger answers near Loveland, Ohio: stores, and under the
+  // same "KROGER" code a fuel center and a delivery warehouse.
+  "45140": [
+    store("01400413", "KROGER", "Kroger - Loveland", "800 Loveland Madeira Rd", "LOVELAND", "OH", "45140"),
+    store("01400901", "KROGER", "Kroger Fuel - Harpers Point Fuel", "12080 Montgomery Rd", "Cincinnati", "OH", "45249", [{ departmentId: "1", name: "Tobacco" }, { departmentId: "2", name: "Gas Station" }]),
+    store("01400902", "KROGER", "Kroger - - Cincinnati East Spoke", "1 Warehouse Way", "Cincinnati", "OH", "45245", []),
+    store("01400431", "KROGER", "Kroger - Miami Township", "6388 Branch Hill Guinea Pike", "Loveland", "OH", "45140")
+  ],
   // A Ralphs nearer than the Food 4 Less: only the second is a chain on offer.
   "90221": [ralphs, store("70400379", "FOOD4LESS", "Food 4 Less - Gateway Plaza SC", "1900 W Rosecrans Ave", "Compton", "CA", "90220")],
   // Nothing but a chain that is not offered.
@@ -58,11 +66,11 @@ function catalog(term) {
   if (/unobtainium/i.test(term)) return [];
   const base = 1000000000000 + parseInt(crypto.createHash("sha256").update(term.toLowerCase()).digest("hex").slice(0, 9), 16);
   const title = term.replace(/\b\w/g, (c) => c.toUpperCase());
-  const product = (n, description, price, size, fulfillment) => {
+  const product = (n, description, price, size, fulfillment, soldBy = "UNIT") => {
     const upc = String(base + n).padStart(13, "0");
     return {
       productId: upc, upc, description, brand: "Pretend",
-      items: [{ itemId: upc, price, size, soldBy: "UNIT", fulfillment }],
+      items: [{ itemId: upc, price, size, soldBy, fulfillment }],
       images: [{ perspective: "front", featured: true, sizes: ["xlarge", "small", "thumbnail"].map((s) => ({ size: s, url: `https://www.kroger.com/product/images/${s}/front/${upc}` })) }]
     };
   };
@@ -70,7 +78,8 @@ function catalog(term) {
   return [
     product(0, `Harris Teeter™ ${title}`, { regular: 2.49 }, "16 oz", orderable),
     product(1, `Simple Truth Organic® ${title}, Family Size, in a Resealable Bag for Keeping It Fresh All Week`, { regular: 5.99, promo: 4.99 }, "2 lb", orderable),
-    product(2, `Private Selection ${title}`, { regular: 6.12 }, "each", orderable),
+    // Sold by weight: $6.12 is the price of a pound, not of the pack.
+    product(2, `Private Selection ${title}`, { regular: 6.12 }, "1 lb", orderable, "WEIGHT"),
     product(3, `${title}, Shelf Only`, { regular: 1.0 }, "1 ct", { curbside: false, delivery: false, inStore: true, shipToHome: false })
   ];
 }

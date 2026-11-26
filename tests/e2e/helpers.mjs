@@ -158,6 +158,51 @@ export async function plannedFamily(browser, opts = {}) {
   return { ana, hid };
 }
 
+/* ---- Store Accounts ---- */
+
+// One store's row in Store Accounts, by the short name its chain is filed
+// under: "hart" is Harris Teeter.
+export const acct = (page, chain) => page.locator(`.acct[data-acct="${chain}"]`);
+
+// Opens Store Accounts from the name menu, as whoever runs Manage does.
+export async function openAccounts(page) {
+  await page.click("#whoBtn");
+  await page.click("#whoMenu [data-accounts]");
+  await expect(page.locator("#dialog .dialog-title")).toHaveText("Store Accounts");
+  await expect(page.locator(".acct").first()).toBeVisible();
+}
+
+// From Store Accounts: Connect (or Change Store), a ZIP code, the store by name.
+export async function pickStore(page, chain, zip, name) {
+  await acct(page, chain).locator("[data-acctconnect]").click();
+  await page.fill("#storeZip", zip);
+  await page.click("#storeFind");
+  await page.locator(".store-pick", { hasText: name }).first().click();
+}
+
+// The store's own sign-in page opens in a new tab; `answer` is what the
+// shopper taps there. Returns that tab, on the page the store sent it to.
+export async function storeSignIn(page, chainName, answer = "#allow") {
+  await page.click("#storeSignIn");
+  await expect(page.locator("#storeSignInGo")).toHaveText("Continue to " + chainName);
+  const [tab] = await Promise.all([page.context().waitForEvent("page"), page.click("#storeSignInGo")]);
+  await expect(tab.locator("h1")).toHaveText("Pretend store sign-in");
+  await tab.click(answer);
+  await tab.waitForURL(/storeCallback/);
+  return tab;
+}
+
+// Connects one Kroger-family store account from start to finish, and closes
+// Store Accounts again.
+export async function connectAccount(page, chain, chainName, zip, storeName) {
+  await openAccounts(page);
+  await pickStore(page, chain, zip, storeName);
+  await expect(page.locator("#dialog .dialog-title")).toHaveText("Connect " + chainName);
+  await (await storeSignIn(page, chainName)).close();
+  await expect(acct(page, chain).locator(".acct-on")).toHaveText("Connected");
+  await page.click("#dlgCancel");
+}
+
 export function noErrors(...pages) {
   for (const p of pages) expect(p.errors, "script errors on the page").toEqual([]);
 }

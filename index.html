@@ -1514,6 +1514,26 @@
   .store-fine { font-size: 12px; color: var(--ink-faint); text-align: center; line-height: 1.4; margin: 0; }
   .store-done { font-size: 15px; font-weight: 600; color: var(--accent); text-align: center; line-height: 1.4; margin: 0; }
 
+  /* Store Accounts: one row per store on offer. */
+  .dialog-tall .acct-list {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    border-top: 1px solid var(--line);
+    border-bottom: 1px solid var(--line);
+    margin: 0 4px;
+    padding: 2px 8px;
+  }
+  .acct-list.is-saving { opacity: .6; pointer-events: none; }
+  .acct { display: flex; align-items: center; gap: 10px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+  .acct:last-child { border-bottom: 0; }
+  .acct-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .acct-name { font-weight: 600; font-size: 15px; }
+  .acct-on { font-size: 12px; font-weight: 600; color: var(--accent); margin-left: 4px; }
+  .acct-sub { font-size: 13px; color: var(--ink-muted); overflow-wrap: anywhere; }
+  .acct-actions { flex: none; display: flex; flex-direction: column; gap: 6px; }
+  .acct-actions .btn { width: 100%; }
+
   /* ---------- printed shopping list ---------- */
 
   /* Only the Print button fills this and sets body.printing; printing the
@@ -1744,8 +1764,8 @@
     pendingPicks: {},   // person id -> picks tapped but not yet written
     openMeals: {},      // meal ids whose ingredient panel is expanded, in Manage
     plus: null,         // billing/plan: { status } while the family has Easy Mode
-    store: null,        // store/choice: the family's store, once picked
-    storeLink: null,    // store/kroger: { linked } while the family is signed in to its store account
+    stores: {},         // stores/<chain>: the store the family picked at each chain
+    links: {},          // links/<chain>: true while the family is signed in to that store account
     sheetOpen: false
   };
 
@@ -2971,6 +2991,11 @@
     $("tab-manage").hidden = !S.admin;
     $("managerBtn").hidden = S.admin;
 
+    if (RETURN_TO_ACCOUNTS && S.admin && hasPlus() && !S.sheetOpen) {
+      RETURN_TO_ACCOUNTS = false;
+      openAccounts();
+    }
+
     // A phone that has just joined opens the name menu straight away, before
     // the roster has arrived. Redraw it as names come in, unless someone is
     // typing a new name into it.
@@ -3028,6 +3053,8 @@
       '<div class="menu-row"><span>' + esc(S.hname || S.hid) + '</span>' +
       '<button class="menu-link" type="button" id="leaveFamily">Leave</button></div>' +
       '<button class="menu-item menu-add" type="button" id="inviteBtn">Invite someone</button>' +
+      // Whoever runs Manage connects the family's store accounts.
+      (S.admin && hasPlus() ? '<button class="menu-item menu-add" type="button" data-accounts="1">Connect Store Accounts</button>' : "") +
       '<div class="menu-sep"></div>' +
       '<div class="menu-head">Who is picking</div>';
   }
@@ -3643,17 +3670,21 @@
     var refs = [];
     var code = "";
 
-    // The family's store is one known document, deleted by name: the rules
-    // allow reading it, not listing the collection it sits in.
-    refs.push(root.collection("store").doc("choice"));
+    var links = [];
 
-    var reads = ["meals", "suggestions", "people", "votes", "weeks", "members", "matches"].map(function (c) {
+    var reads = ["meals", "suggestions", "people", "votes", "weeks", "members", "matches", "stores"].map(function (c) {
       return serverGet(root.collection(c)).then(function (snap) {
         snap.docs.forEach(function (d) {
           if (!(c === "members" && d.id === uid)) refs.push(d.ref);
         });
       });
     });
+    // Which store accounts the family is signed in to: written by the
+    // server, so a phone may delete them only in the last batch. The server
+    // deletes the tokens themselves (familyDeleted).
+    reads.push(serverGet(root.collection("links")).then(function (snap) {
+      snap.docs.forEach(function (d) { links.push(d.ref); });
+    }));
     reads.push(serverGet(root.collection("private").doc("join")).then(function (s) {
       code = s.exists ? String((s.data() || {}).code || "") : "";
     }));
@@ -3678,9 +3709,7 @@
       if (STRONG_CODE.test(code)) b.delete(db.collection("invites").doc(code));
       b.delete(root.collection("private").doc("join"));
       b.delete(root.collection("billing").doc("plan"));
-      // Server-written, so a phone may delete it only in this last batch.
-      // The server deletes the store tokens themselves (familyDeleted).
-      b.delete(root.collection("store").doc("kroger"));
+      links.forEach(function (r) { b.delete(r); });
       b.delete(root);
       b.delete(root.collection("members").doc(uid));
       return withTimeout(b.commit());
@@ -3841,8 +3870,8 @@
     if (el) el.textContent = text || "";
   }
 
-  // Redrawn only when Easy Mode turns on or off, or the family signs in to or
-  // out of its store account, so a reply arriving mid-tap does not wipe a
+  // Redrawn only when Easy Mode turns on or off, or the number of connected
+  // store accounts changes, so a reply arriving mid-tap does not wipe a
   // button's busy label or an error.
   var plusShown = null;
 
@@ -3850,16 +3879,15 @@
     var box = $("plusBox");
     if (!box) return;
     var on = hasPlus();
-    var shown = on + "|" + (on && storeLinked());
+    var ready = on ? readyChains().length : 0;
+    var shown = on + "|" + ready;
     if (plusShown === shown && box.innerHTML) return;
     plusShown = shown;
     box.innerHTML = on
       ? '<div class="rows"><div class="row"><div class="row-name">Easy Mode <span class="row-sub">on</span></div>' +
         '<div class="row-actions"><button class="btn btn-quiet btn-tiny" id="plusLeave" type="button">Leave Easy Mode</button></div></div>' +
-        (storeLinked()
-          ? '<div class="row"><div class="row-name">Store account <span class="row-sub">signed in</span></div>' +
-            '<div class="row-actions"><button class="btn btn-quiet btn-tiny" id="storeSignOut" type="button">Sign Out</button></div></div>'
-          : "") +
+        '<div class="row"><div class="row-name">Store accounts <span class="row-sub">' + (ready ? ready + " connected" : "none connected") + "</span></div>" +
+        '<div class="row-actions"><button class="btn btn-quiet btn-tiny" type="button" data-accounts="1">Store Accounts</button></div></div>' +
         "</div>" +
         '<p class="hint plus-hint">The cart button is on the Shopping tab, beside Print and Share.</p>' +
         '<div class="plus-error" id="plusError" role="alert"></div>'
@@ -3886,7 +3914,7 @@
   function openLeavePlus() {
     openDialog("Leave Easy Mode",
       '<h2 class="dialog-title">Leave Easy Mode?</h2>' +
-      '<div class="menu-note">The cart button goes away, and you&rsquo;re signed out of your store account. Your store is kept, in case you come back.</div>' +
+      '<div class="menu-note">The cart button goes away, and your store accounts are disconnected. The stores you picked are kept, in case you come back.</div>' +
       '<div class="menu-stack"><button class="btn btn-primary" id="plusLeaveGo" type="button">Leave Easy Mode</button></div>' +
       errorLine() + cancelRow());
   }
@@ -3903,68 +3931,187 @@
     });
   }
 
-  /* ---- the store sheet ---- */
+  /* ---- stores ---- */
 
-  // One sheet for every retailer: a ZIP code, the stores near it that the
-  // list can be sent to, the list matched to products at the chosen store,
-  // and the send. The server says how each store takes a list (store.mode):
-  //   link     the products open as a cart link on the store's site (Walmart)
-  //   account  the family signs in to its store account once, and the server
-  //            adds the products to that cart (from the Kroger family of
-  //            chains: Kroger, Harris Teeter and Food 4 Less, each by its own
-  //            name; the server holds the list of which chains are offered)
+  // A family connects each store it shops at once, in Store Accounts: it
+  // picks its store there by ZIP code and, where the store has accounts,
+  // signs in on the store's own page. After that the cart button needs no
+  // sign-in: with one store connected the list goes straight to it, and
+  // with several the family picks which.
   //
-  // What the sheet is showing: the store as the server described it, the
+  // The server says how each store takes a list (mode):
+  //   link     the products open as a cart link on the store's site (Walmart)
+  //   account  the server adds the products to the family's signed-in cart
+  //            (from the Kroger family of chains: Kroger, Harris Teeter and
+  //            Food 4 Less, each by its own name; the server holds the list
+  //            of which chains are offered)
+  //
+  // S.stores holds the store picked at each chain and S.links which chains
+  // are signed in. Store names come from the server each time: a
+  // Kroger-family store is kept as its id alone, and its products never.
+  //
+  // SEND is the list being sent: the store as the server described it, the
   // list's items with their product choices, which one is picked for each,
-  // and which item is opened up to choose a different product. It lasts only
-  // while the page is open; a Kroger-family store's products are never kept.
-  var SEND = { store: null, hint: null, items: [], pick: {}, open: null, stores: [], zip: "", saving: false, signIn: "", added: 0, load: 0 };
+  // and which item is opened up to choose a different product. ACCT is the
+  // Store Accounts sheet. Both last only while the page is open.
+  var SEND = { chain: "", store: null, hint: null, items: [], pick: {}, open: null, added: 0, load: 0 };
+  var ACCT = { list: [], load: 0, chain: "", at: null, stores: [], zip: "", saving: false, signIn: "" };
+
+  // The stores a list can go to right now: picked, and signed in where the
+  // store needs it.
+  function readyChains() {
+    return Object.keys(S.stores).filter(function (c) {
+      return S.stores[c].provider === "walmart" || S.links[c];
+    }).sort();
+  }
 
   function openStore() {
     if (!hasPlus()) return;
-    if (!S.store) return openStorePicker();
-    openStoreList(S.store.name ? { name: S.store.name, address: S.store.address } : null);
+    var ready = readyChains();
+    if (!ready.length) return openAccounts("Connect a store account first. After that, your list goes straight to its cart.");
+    if (ready.length === 1) return openStoreList(ready[0], null);
+    openSendTo();
   }
 
-  function openStorePicker() {
-    SEND.stores = [];
-    SEND.saving = false;
-    openDialog("Your Store",
-      '<div class="dialog-head"><h2 class="dialog-title">Your Store</h2>' + closeX() + "</div>" +
-      '<div class="menu-note">Pick the store you shop at. Your list goes into your cart there.</div>' +
+  function account(chain) {
+    return ACCT.list.filter(function (a) { return a.chain === chain; })[0];
+  }
+
+  // The accounts as the server describes them now: every store on offer,
+  // the family's store at each by name, and whether it is signed in.
+  function loadAccounts(done) {
+    var mine = ++ACCT.load;
+    callable("storeAccounts")({ hid: S.hid }).then(function (r) {
+      if (mine !== ACCT.load) return;
+      ACCT.list = (r.data && r.data.accounts) || [];
+      done(null);
+    }).catch(function (e) {
+      if (mine !== ACCT.load) return;
+      console.warn("accounts failed", e);
+      done(e);
+    });
+  }
+
+  /* ---- which store, when more than one is connected ---- */
+
+  function openSendTo() {
+    openDialog("Send your list to a store",
+      '<div class="dialog-head"><h2 class="dialog-title">Send To</h2>' + closeX() + "</div>" +
+      '<div class="menu-note store-where"><span class="store-where-text">Pick the store this list goes to.</span>' +
+      '<button class="link-btn" type="button" data-accounts="1">Store Accounts</button></div>' +
+      '<div class="store-picks" id="sendList"><p class="store-wait">Finding your stores&hellip;</p></div>' +
+      errorLine() + cancelRow());
+    loadAccounts(function (e) {
+      var box = $("sendList");
+      if (!box) return;
+      if (e) { box.innerHTML = ""; return dialogError(callText(e)); }
+      var ready = ACCT.list.filter(function (a) { return a.store && a.linked; });
+      box.innerHTML = ready.map(function (a) {
+        return '<button class="store-pick" type="button" data-sendto="' + esc(a.chain) + '">' +
+          '<span class="store-pick-name">' + esc(a.store.name) + "</span>" +
+          '<span class="store-pick-addr">' + esc(a.store.address) + "</span></button>";
+      }).join("");
+      if (!ready.length) dialogError("None of your stores is connected right now. Open Store Accounts to connect one.");
+    });
+  }
+
+  function sendTo(chain) {
+    var a = account(chain);
+    openStoreList(chain, a && a.store ? { name: a.store.name, address: a.store.address } : null);
+  }
+
+  /* ---- Store Accounts ---- */
+
+  function openAccounts(note) {
+    ACCT.chain = "";
+    ACCT.signIn = "";
+    openDialog("Store accounts",
+      '<div class="dialog-head"><h2 class="dialog-title">Store Accounts</h2>' + closeX() + "</div>" +
+      '<div class="menu-note">' + esc(note || "Connect each store you shop at once. After that, the cart button sends your list straight to it.") + "</div>" +
+      '<div class="acct-list" id="acctList"><p class="store-wait">Finding your stores&hellip;</p></div>' +
+      errorLine() + cancelRow("Done"), null, "dialog-tall");
+    refreshAccounts();
+  }
+
+  function refreshAccounts() {
+    loadAccounts(function (e) {
+      var box = $("acctList");
+      if (!box) return;
+      box.classList.remove("is-saving");
+      if (e) { box.innerHTML = ""; return dialogError(callText(e)); }
+      drawAccounts();
+    });
+  }
+
+  // One row per store on offer: not connected, picked but not signed in, or
+  // connected, with what can be done next.
+  function drawAccounts() {
+    var box = $("acctList");
+    if (!box) return;
+    var tiny = function (kind, attr, chain, label) {
+      return '<button class="btn ' + kind + ' btn-tiny" type="button" data-' + attr + '="' + esc(chain) + '">' + label + "</button>";
+    };
+    box.innerHTML = ACCT.list.map(function (a) {
+      var on = !!a.store && a.linked;
+      var sub = a.store ? esc(a.store.name) + (on ? "" : " &middot; not signed in")
+        : a.picked ? "The store you picked is no longer available" : "Not connected";
+      return '<div class="acct" data-acct="' + esc(a.chain) + '">' +
+        '<div class="acct-text"><span class="acct-name">' + esc(a.name) + (on ? ' <span class="acct-on">Connected</span>' : "") + "</span>" +
+        '<span class="acct-sub">' + sub + "</span>" +
+        (a.store && a.store.address ? '<span class="acct-sub">' + esc(a.store.address) + "</span>" : "") + "</div>" +
+        '<div class="acct-actions">' +
+        (on ? tiny("btn-quiet", "acctconnect", a.chain, "Change Store") + tiny("btn-quiet", "acctdrop", a.chain, "Disconnect")
+          : a.store ? tiny("btn-primary", "acctsignin", a.chain, "Sign In") + tiny("btn-quiet", "acctdrop", a.chain, "Remove")
+          : tiny("btn-primary", "acctconnect", a.chain, "Connect") + (a.picked ? tiny("btn-quiet", "acctdrop", a.chain, "Remove") : "")) +
+        "</div></div>";
+    }).join("") || '<p class="store-wait">No store can be connected right now.</p>';
+  }
+
+  // Step one of connecting a store: which one, by ZIP code.
+  function openConnect(chain) {
+    var a = account(chain);
+    if (!a) return;
+    ACCT.chain = chain;
+    ACCT.stores = [];
+    ACCT.saving = false;
+    openDialog("Pick your store",
+      '<div class="dialog-head"><h2 class="dialog-title">Your ' + esc(a.name) + "</h2>" + closeX() + "</div>" +
+      '<div class="menu-note">Pick the ' + esc(a.name) + " you shop at. Your list goes into your cart there.</div>" +
       '<div class="menu-stack"><div class="btn-row">' +
-      '<input type="text" id="storeZip" inputmode="numeric" autocomplete="postal-code" maxlength="5" placeholder="ZIP code" value="' + esc(SEND.zip || (S.store ? S.store.zip : "")) + '">' +
+      '<input type="text" id="storeZip" inputmode="numeric" autocomplete="postal-code" maxlength="5" placeholder="ZIP code" value="' + esc(ACCT.zip) + '">' +
       '<button class="btn btn-primary" id="storeFind" type="button">Find Stores</button>' +
       "</div></div>" +
       '<div class="store-picks" id="storeList"></div>' +
       '<div class="store-none" id="storeNone" hidden></div>' +
-      errorLine() + cancelRow(), "storeZip");
+      errorLine() + '<button class="menu-item menu-add" type="button" data-accounts="1">Back</button>', "storeZip");
   }
 
   function findStores() {
+    var a = account(ACCT.chain);
     var zip = ($("storeZip") || {}).value || "";
     zip = zip.replace(/\D/g, "");
+    if (!a) return;
     if (!/^\d{5}$/.test(zip)) return dialogError("Type a 5-digit ZIP code.");
     if (!$("storeFind") || $("storeFind").disabled) return;
     dialogError("");
     busy("storeFind", true, "Finding…");
-    callable("storeFind")({ hid: S.hid, zip: zip }).then(function (r) {
+    callable("storeFind")({ hid: S.hid, zip: zip, chain: a.chain }).then(function (r) {
       busy("storeFind", false);
-      SEND.stores = (r.data && r.data.stores) || [];
-      SEND.zip = zip;
+      ACCT.stores = (r.data && r.data.stores) || [];
+      ACCT.zip = zip;
       var box = $("storeList");
       var none = $("storeNone");
       if (!box || !none) return;
       box.classList.remove("is-saving");
-      none.hidden = !!SEND.stores.length;
+      none.hidden = !!ACCT.stores.length;
       // Nothing reachable here yet: say so, and offer what always works.
-      none.innerHTML = SEND.stores.length ? "" :
-        '<div class="menu-note">Dinner Decisions can&rsquo;t send a list to a store near ' + esc(zip) + " yet. You can still share or print your list.</div>" +
+      none.innerHTML = ACCT.stores.length ? "" :
+        '<div class="menu-note">Dinner Decisions can&rsquo;t send a list to a ' + esc(a.name) + " near " + esc(zip) + " yet. You can still share or print your list.</div>" +
         '<div class="menu-stack"><div class="btn-row">' +
         '<button class="btn btn-quiet" id="storeShare" type="button">Share List</button>' +
         '<button class="btn btn-quiet" id="storePrint" type="button">Print List</button>' +
         "</div></div>";
-      box.innerHTML = SEND.stores.map(function (s, i) {
+      box.innerHTML = ACCT.stores.map(function (s, i) {
         return '<button class="store-pick" type="button" data-pickstore="' + i + '">' +
           '<span class="store-pick-name">' + esc(s.name) + "</span>" +
           '<span class="store-pick-addr">' + esc(s.address) + "</span></button>";
@@ -3994,39 +4141,143 @@
   }
 
   function chooseStore(i) {
-    var s = SEND.stores[i];
-    if (!s || SEND.saving) return;
+    var s = ACCT.stores[i];
+    var a = account(ACCT.chain);
+    if (!s || !a || s.chain !== a.chain || ACCT.saving) return;
     // A Kroger-family store is kept as its id alone: Kroger does not allow
     // storing where a shopper is, so its name is asked for each time.
     var doc = s.provider === "walmart"
-      ? { provider: "walmart", storeId: s.id, name: s.name, address: s.address, zip: s.zip || SEND.zip, updatedAt: nowIso() }
+      ? { provider: "walmart", storeId: s.id, name: s.name, address: s.address, zip: s.zip || ACCT.zip, updatedAt: nowIso() }
       : { provider: s.provider, storeId: s.id, updatedAt: nowIso() };
-    SEND.saving = true;
+    ACCT.saving = true;
     dialogError("");
     var box = $("storeList");
     if (box) box.classList.add("is-saving");
-    // The server reads the choice back to match the list, so it is saved first.
-    withTimeout(S.db.collection("households").doc(S.hid).collection("store").doc("choice").set(doc)).then(function () {
-      SEND.saving = false;
-      S.store = { provider: doc.provider, storeId: doc.storeId, name: doc.name || "", address: doc.address || "", zip: doc.zip || "" };
-      openStoreList({ name: s.name, address: s.address });
+    // The server reads the store back before using it, so it is saved first.
+    withTimeout(S.db.collection("households").doc(S.hid).collection("stores").doc(a.chain).set(doc)).then(function () {
+      ACCT.saving = false;
+      ACCT.at = { name: s.name, address: s.address };
+      // A store with accounts still needs its sign-in, unless it has one.
+      if (a.mode === "account" && !S.links[a.chain]) return openSignIn(a.chain);
+      openAccounts();
     }, function (e) {
       console.warn("store save failed", e);
-      SEND.saving = false;
+      ACCT.saving = false;
       if (box) box.classList.remove("is-saving");
       dialogError(failText(e));
     });
   }
 
+  // Step two, for a store with accounts: sign in on the store's own page.
+  function openSignIn(chain) {
+    var a = account(chain);
+    if (!a) return;
+    var at = ACCT.at || a.store || {};
+    ACCT.chain = chain;
+    ACCT.signIn = "";
+    openDialog("Sign in to your store account",
+      '<div class="dialog-head"><h2 class="dialog-title">Connect ' + esc(a.name) + "</h2>" + closeX() + "</div>" +
+      '<div class="menu-note store-where"><span class="store-where-text">' +
+      (at.name ? '<span class="store-where-name">' + esc(at.name) + "</span>" : "") +
+      (at.address ? '<span class="store-where-addr">' + esc(at.address) + "</span>" : "") + "</span></div>" +
+      '<div class="menu-stack store-foot" id="acctFoot"></div>' +
+      errorLine() + '<button class="menu-item menu-add" type="button" data-accounts="1">Back</button>');
+    drawSignIn();
+  }
+
+  function drawSignIn() {
+    var foot = $("acctFoot");
+    var a = account(ACCT.chain);
+    if (!foot || !a) return;
+    var who = esc(a.name);
+    var fine = function (text) { return '<p class="store-fine">' + text + "</p>"; };
+    foot.innerHTML = (ACCT.signIn
+      ? '<a class="btn btn-primary" id="storeSignInGo" href="' + esc(ACCT.signIn) + '" target="_blank" rel="noopener">Continue to ' + who + "</a>" +
+        // Every chain in the Kroger family signs in on a page that says Kroger.
+        fine(a.name === "Kroger"
+          ? "Kroger&rsquo;s own sign-in page opens. Sign in there, then come back here."
+          : "The sign-in page says Kroger, which " + who + " is part of. Sign in there with your " + who + " account, then come back here.")
+      : '<button class="btn btn-primary" id="storeSignIn" type="button">Sign In to ' + who + "</button>" +
+        fine("Sign in to your " + who + " account once, so your list can go into your cart. Dinner Decisions never sees your password and can only add to your cart.")) +
+      fine("Dinner Decisions is not affiliated with " + who + ".");
+  }
+
+  // The store's own sign-in page, and nothing else, may be opened from here.
+  function isSignInLink(url) {
+    return /^https:\/\/api\.kroger\.com\/v1\/connect\/oauth2\/authorize\?/.test(url) ||
+      (EMULATED && /^http:\/\/127\.0\.0\.1:\d+\/v1\/connect\/oauth2\/authorize\?/.test(url));
+  }
+
+  // A tap prepares the link; the button then becomes a real link to tap,
+  // which opens in Safari, a home-screen app, Android and a computer alike
+  // without a pop-up blocker in the way.
+  function startSignIn() {
+    if (!$("storeSignIn") || $("storeSignIn").disabled) return;
+    dialogError("");
+    busy("storeSignIn", true, "One Moment…");
+    callable("storeSignIn")({ hid: S.hid, chain: ACCT.chain }).then(function (r) {
+      var url = String((r.data && r.data.url) || "");
+      if (!isSignInLink(url)) throw new Error("not a sign-in link");
+      ACCT.signIn = url;
+      drawSignIn();
+    }).catch(function (e) {
+      console.warn("sign-in start failed", e);
+      busy("storeSignIn", false);
+      dialogError(callText(e));
+    });
+  }
+
+  // A sign-in link works once. After it has been followed the button goes
+  // back to the start, so a sign-in that was cancelled or went wrong can be
+  // tried again; one that worked moves on by itself (storeLinksChanged).
+  function signInOpened() {
+    var followed = ACCT.signIn;
+    setTimeout(function () {
+      // Only the link that was followed: by now the family may be on to
+      // connecting its next store, whose link is a different one.
+      if (ACCT.signIn !== followed) return;
+      ACCT.signIn = "";
+      drawSignIn();
+    }, 1500);
+  }
+
+  // The server has recorded a sign-in, or the end of one, perhaps from
+  // another browser: whatever is on screen moves on by itself.
+  function storeLinksChanged() {
+    if ($("acctFoot") && S.links[ACCT.chain]) return openAccounts();
+    if ($("acctList")) refreshAccounts();
+    drawFoot();
+  }
+
+  // Disconnecting removes the sign-in (on the server, where its tokens are)
+  // and the store that was picked there.
+  function dropAccount(chain) {
+    var a = account(chain);
+    var box = $("acctList");
+    if (!a || !box || box.classList.contains("is-saving")) return;
+    dialogError("");
+    box.classList.add("is-saving");
+    var failed = function (e) {
+      console.warn("disconnect failed", e);
+      box.classList.remove("is-saving");
+      dialogError(callText(e));
+    };
+    var forget = function () {
+      return withTimeout(S.db.collection("households").doc(S.hid).collection("stores").doc(chain).delete());
+    };
+    (a.mode === "account" ? callable("storeSignOut")({ hid: S.hid, chain: chain }).then(forget) : forget())
+      .then(refreshAccounts, failed);
+  }
+
   /* ---- the list, matched to the store's products ---- */
 
-  function openStoreList(hint) {
+  function openStoreList(chain, hint) {
+    SEND.chain = chain;
     SEND.store = null;
-    SEND.hint = hint;
+    SEND.hint = hint || (S.stores[chain] && S.stores[chain].name ? { name: S.stores[chain].name, address: S.stores[chain].address } : null);
     SEND.items = [];
     SEND.pick = {};
     SEND.open = null;
-    SEND.signIn = "";
     SEND.added = 0;
     openDialog("Send your list to a store",
       '<div class="dialog-head"><h2 class="dialog-title" id="storeTitle">Send Your List</h2>' + closeX() + "</div>" +
@@ -4046,7 +4297,7 @@
     el.innerHTML = '<span class="store-where-text">' +
       (at.name ? '<span class="store-where-name">' + esc(at.name) + "</span>" : "") +
       (at.address ? '<span class="store-where-addr">' + esc(at.address) + "</span>" : "") + "</span>" +
-      '<button class="link-btn" id="storeChange" type="button">Change Store</button>';
+      '<button class="link-btn" type="button" data-accounts="1">Store Accounts</button>';
     if (SEND.store && $("storeTitle")) $("storeTitle").textContent = "Send to " + SEND.store.chainName;
   }
 
@@ -4054,7 +4305,7 @@
     var names = buyList().map(function (it) { return it.name; });
     if (!names.length) return closeSheet();
     var mine = ++SEND.load;
-    callable("storeMatch", 100000)({ hid: S.hid, items: names }).then(function (r) {
+    callable("storeMatch", 100000)({ hid: S.hid, chain: SEND.chain, items: names }).then(function (r) {
       if (mine !== SEND.load || !$("storeBody")) return;
       var d = r.data || {};
       if (!d.store || !d.store.chainName) throw new Error("no store in the answer");
@@ -4078,9 +4329,10 @@
   }
 
   // A product as the store names it, with its photo whole and its price and
-  // size as the store gave them.
+  // size as the store gave them. Something sold by weight is priced for the
+  // size shown ("$7.99 / 1 lb"); the store weighs the pack at checkout.
   function productLine(p, cls) {
-    var facts = [money(p.price), esc(p.size || "")].filter(Boolean).join(" &middot; ");
+    var facts = [money(p.price), esc(p.size || "")].filter(Boolean).join(p.byWeight ? " / " : " &middot; ");
     return (p.image
       ? '<img class="store-img" src="' + esc(p.image) + '" alt="" width="44" height="44" loading="lazy" referrerpolicy="no-referrer">'
       : '<span class="store-img store-img-none" aria-hidden="true"></span>') +
@@ -4126,13 +4378,8 @@
     return ids;
   }
 
-  function storeLinked() {
-    return !!S.storeLink && S.storeLink.linked;
-  }
-
-  // The send, which depends on how the store takes a list and, for a store
-  // with an account, on where the family is: not signed in, about to sign
-  // in, ready to add, or done.
+  // The send. No sign-in happens here: a store account is connected once,
+  // in Store Accounts, and this sheet only says so if it has come undone.
   function drawFoot() {
     var foot = $("storeFoot");
     if (!foot || !SEND.store) return;
@@ -4152,24 +4399,15 @@
         '<a class="btn btn-primary" id="storeOpenCart" href="' + esc(SEND.store.cartUrl) + '" target="_blank" rel="noopener">Open ' + who + " Cart</a>" +
         fine("Choose pickup or delivery there. " + who + " checks prices and stock before you pay.") +
         fine("Dinner Decisions is not affiliated with " + who + ".");
-    } else if (storeLinked()) {
+    } else if (S.links[SEND.chain]) {
       foot.innerHTML =
         '<button class="btn btn-primary" id="storeAdd" type="button">Add to ' + who + " Cart</button>" +
         fine(goes + " into your " + who + " cart, one of each. " + who + " checks prices and stock before you pay.") +
         fine("Dinner Decisions is not affiliated with " + who + ".");
-    } else if (SEND.signIn) {
-      foot.innerHTML =
-        '<a class="btn btn-primary" id="storeSignInGo" href="' + esc(SEND.signIn) + '" target="_blank" rel="noopener">Continue to ' + who + "</a>" +
-        // Every chain in the Kroger family signs in on a page that says Kroger.
-        fine(SEND.store.chainName === "Kroger"
-          ? "Kroger&rsquo;s own sign-in page opens. Sign in there, then come back here."
-          : "The sign-in page says Kroger, which " + who + " is part of. Sign in there with your " + who + " account, then come back here.") +
-        fine("Dinner Decisions is not affiliated with " + who + ".");
     } else {
       foot.innerHTML =
-        '<button class="btn btn-primary" id="storeSignIn" type="button">Sign In to ' + who + "</button>" +
-        fine("Sign in to your " + who + " account once, so your list can go into your cart. Dinner Decisions never sees your password and can only add to your cart.") +
-        fine("Dinner Decisions is not affiliated with " + who + ".");
+        '<button class="btn btn-primary" type="button" data-accounts="1">Connect ' + who + "</button>" +
+        fine("Your " + who + " account is not connected any more. Connect it again in Store Accounts, then send your list.");
     }
   }
 
@@ -4195,7 +4433,7 @@
     SEND.open = SEND.open === key ? null : key;
     if (SEND.open && it.remembered && !it.searched) {
       it.loadingMore = true;
-      callable("storeMatch")({ hid: S.hid, items: [it.name], refresh: true }).then(function (r) {
+      callable("storeMatch")({ hid: S.hid, chain: SEND.chain, items: [it.name], refresh: true }).then(function (r) {
         var fresh = ((r.data && r.data.items) || [])[0];
         var mine = it.options[SEND.pick[key]] || it.options[0];
         var others = fresh ? fresh.options.filter(function (p) { return p.id !== mine.id; }) : [];
@@ -4244,43 +4482,6 @@
     b.commit().catch(function (e) { console.warn("remember failed", e); });
   }
 
-  /* ---- a store with an account: sign in once, then add to the cart ---- */
-
-  // The store's own sign-in page, and nothing else, may be opened from here.
-  function isSignInLink(url) {
-    return /^https:\/\/api\.kroger\.com\/v1\/connect\/oauth2\/authorize\?/.test(url) ||
-      (EMULATED && /^http:\/\/127\.0\.0\.1:\d+\/v1\/connect\/oauth2\/authorize\?/.test(url));
-  }
-
-  // A tap prepares the link; the button then becomes a real link to tap,
-  // which opens in Safari, a home-screen app, Android and a computer alike
-  // without a pop-up blocker in the way.
-  function startSignIn() {
-    if (!$("storeSignIn") || $("storeSignIn").disabled) return;
-    dialogError("");
-    busy("storeSignIn", true, "One Moment…");
-    callable("storeSignIn")({ hid: S.hid }).then(function (r) {
-      var url = String((r.data && r.data.url) || "");
-      if (!isSignInLink(url)) throw new Error("not a sign-in link");
-      SEND.signIn = url;
-      drawFoot();
-    }).catch(function (e) {
-      console.warn("sign-in start failed", e);
-      busy("storeSignIn", false);
-      dialogError(callText(e));
-    });
-  }
-
-  // A sign-in link works once. After it has been followed the button goes
-  // back to the start, so a sign-in that was cancelled or went wrong can be
-  // tried again; one that worked moves the sheet on by itself.
-  function signInOpened() {
-    setTimeout(function () {
-      SEND.signIn = "";
-      drawFoot();
-    }, 1500);
-  }
-
   // Only ever on a tap of the button that names the cart, with the products
   // on the screen.
   function sendToCart() {
@@ -4289,24 +4490,13 @@
     if (!ids.length) return;
     dialogError("");
     busy("storeAdd", true, "Adding…");
-    callable("storeSend")({ hid: S.hid, items: ids }).then(function (r) {
+    callable("storeSend")({ hid: S.hid, chain: SEND.chain, items: ids }).then(function (r) {
       SEND.added = (r.data && r.data.added) || ids.length;
       drawFoot();
     }, function (e) {
       console.warn("send failed", e);
       busy("storeAdd", false);
       dialogError(callText(e));
-    });
-  }
-
-  function storeSignOut() {
-    if (!$("storeSignOut") || $("storeSignOut").disabled) return;
-    plusError("");
-    busy("storeSignOut", true, "Signing Out…");
-    callable("storeSignOut")({ hid: S.hid }).then(null, function (e) {
-      console.warn("sign out failed", e);
-      busy("storeSignOut", false);
-      plusError(callText(e));
     });
   }
 
@@ -4320,7 +4510,7 @@
 
   document.addEventListener("click", function (ev) {
     var t = ev.target.closest
-      ? ev.target.closest("[data-meal],[data-unpick],[data-plan],[data-keep],[data-dismiss],[data-rename],[data-seticon],[data-remove],[data-rmperson],[data-person],[data-expand],[data-addingr],[data-addingrgo],[data-rmingr],[data-pickstore],[data-storechange],[data-storepick]")
+      ? ev.target.closest("[data-meal],[data-unpick],[data-plan],[data-keep],[data-dismiss],[data-rename],[data-seticon],[data-remove],[data-rmperson],[data-person],[data-expand],[data-addingr],[data-addingrgo],[data-rmingr],[data-pickstore],[data-storechange],[data-storepick],[data-accounts],[data-acctconnect],[data-acctsignin],[data-acctdrop],[data-sendto]")
       : null;
 
     if (t) {
@@ -4360,6 +4550,11 @@
       if (d.addingrgo) return addIngredient(d.addingrgo, ($("ingInput-" + d.addingrgo) || {}).value);
       if (d.rmingr) return removeIngredient(d.rmingr, parseInt(d.i, 10));
       if (d.pickstore) return chooseStore(parseInt(d.pickstore, 10));
+      if (d.accounts) return openAccounts();
+      if (d.acctconnect) return openConnect(d.acctconnect);
+      if (d.acctsignin) { ACCT.at = null; return openSignIn(d.acctsignin); }
+      if (d.acctdrop) return dropAccount(d.acctdrop);
+      if (d.sendto) return sendTo(d.sendto);
       if (d.storechange) return toggleChoices(d.storechange);
       if (d.storepick) return pickProduct(d.storepick, parseInt(d.i, 10));
     }
@@ -4368,7 +4563,7 @@
     var hit = ev.target.closest
       ? ev.target.closest("#whoBtn,#showAddName,#sheetBackdrop,#personAdd,#clearBtn,#refreshBtn,#updateBtn,#managerBtn,#managePinGo,#stopManagingBtn,#addBtn,#manageAddBtn,#tab-pick,#tab-shop,#tab-manage," +
           "#welcomeStart,#welcomeJoin,#startGo,#joinGo,#dlgCancel,#dlgClose,#inviteBtn,#shareInvite,#copyCode,#manageInvite,#manageNewCode,#newCodeGo,#leaveFamily,#leaveGo,#deleteFamily,#deleteGo,#starterBtn,#sharePlan,#shareBuy,#printBuy,#moveRetry,#movedCopy," +
-          "#plusJoin,#plusLeave,#plusLeaveGo,#storeBuy,#storeFind,#storeChange,#storeCart,#storeShare,#storePrint,#storeSignIn,#storeSignInGo,#storeAdd,#storeSignOut")
+          "#plusJoin,#plusLeave,#plusLeaveGo,#storeBuy,#storeFind,#storeCart,#storeShare,#storePrint,#storeSignIn,#storeSignInGo,#storeAdd")
       : null;
     var id = hit ? hit.id : ev.target.id;
 
@@ -4398,9 +4593,7 @@
     if (id === "storePrint") { closeSheet(); return printBuy(); }
     if (id === "storeSignIn") return startSignIn();
     if (id === "storeAdd") return sendToCart();
-    if (id === "storeSignOut") return storeSignOut();
     if (id === "storeFind") return findStores();
-    if (id === "storeChange") return openStorePicker();
     // A real link, so the cart opens in a new tab even on an iPhone home
     // screen; the tap only remembers the products on its way.
     if (id === "storeCart") return rememberPicks();
@@ -4518,9 +4711,10 @@
     S.localPicks = [];
     S.meId = null;
     S.plus = null;
-    S.store = null;
-    S.storeLink = null;
-    SEND.zip = "";
+    S.stores = {};
+    S.links = {};
+    ACCT.zip = "";
+    ACCT.list = [];
     plusShown = null;
     // Taps still waiting to be written belong to the old family; never let
     // them land in the next one.
@@ -4593,20 +4787,25 @@
       render();
     }, function (e) { console.warn("plan subscription ended", e); lostAccess(e); }));
 
-    S.subs.push(root.collection("store").doc("choice").onSnapshot(function (snap) {
-      var d = snap.exists ? (snap.data() || {}) : null;
-      S.store = d && d.storeId ? { provider: str(d.provider), storeId: str(d.storeId), name: str(d.name), address: str(d.address), zip: str(d.zip) } : null;
-    }, function (e) { console.warn("store subscription ended", e); lostAccess(e); }));
-
-    // Written by the server once the store has confirmed a sign-in, which
-    // may have happened in another browser: the sheet moves on by itself.
-    S.subs.push(root.collection("store").doc("kroger").onSnapshot(function (snap) {
-      var d = snap.exists ? (snap.data() || {}) : null;
-      S.storeLink = d && d.linked === true ? { linked: true } : null;
-      if (S.storeLink) SEND.signIn = "";
-      drawFoot();
+    S.subs.push(root.collection("stores").onSnapshot(function (snap) {
+      var all = {};
+      snap.forEach(function (doc) {
+        var d = doc.data() || {};
+        if (d.storeId) all[doc.id] = { provider: str(d.provider), storeId: str(d.storeId), name: str(d.name), address: str(d.address), zip: str(d.zip) };
+      });
+      S.stores = all;
       render();
-    }, function (e) { console.warn("store account subscription ended", e); lostAccess(e); }));
+    }, function (e) { console.warn("stores subscription ended", e); lostAccess(e); }));
+
+    // Written by the server once a store has confirmed a sign-in, which may
+    // have happened in another browser: what is on screen moves on by itself.
+    S.subs.push(root.collection("links").onSnapshot(function (snap) {
+      var all = {};
+      snap.forEach(function (doc) { if ((doc.data() || {}).linked === true) all[doc.id] = true; });
+      S.links = all;
+      storeLinksChanged();
+      render();
+    }, function (e) { console.warn("store accounts subscription ended", e); lostAccess(e); }));
 
     status("Connected", true);
     render();
@@ -4655,6 +4854,13 @@
     try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {}
   }
   if (LINK_CODE) openJoin(LINK_CODE);
+
+  // Back from a store's sign-in page (#accounts): open Store Accounts, where
+  // the sign-in shows, once this phone's family and Manage are known.
+  var RETURN_TO_ACCOUNTS = location.hash === "#accounts";
+  if (RETURN_TO_ACCOUNTS) {
+    try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {}
+  }
 
   // The apiKey is not a secret - it names the project. What protects the
   // data is the Firestore security rules, not hiding this block.

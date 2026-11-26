@@ -85,30 +85,37 @@ On iPhone and iPad it opens the share sheet with that list as a PDF instead, bec
 ## Dinner Decisions: Easy Mode (beta)
 
 Easy Mode sends the week's **To buy** list straight into the family's grocery store cart, for pickup or delivery.
-It is in a free beta for the families already using the app, with a limited number of spots; payments come later.
+It is in a free beta for the families already using the app, with a limited number of spots.
 In the code and the database it is still called `plus` (`billing/plan`, `joinPlusBeta`, `plus.spec.mjs`); Easy Mode is only the name families see.
 
 **Turning it on** - in **Manage**, under **Dinner Decisions: Easy Mode**, tap **Try Easy Mode**.
 The server decides whether there is a spot and records it; a phone cannot give itself Easy Mode.
-**Leave Easy Mode** gives the spot back, signs the family out of its store account, and keeps the family's store in case it returns.
+**Leave Easy Mode** gives the spot back, disconnects the family's store accounts, and keeps the stores it picked in case it returns.
 
-**Sending the list** - a cart button joins Print and Share beside **To buy**, and opens one pop-up for every store.
-The first time, the family types its ZIP code and picks its store from the ones nearby, each under the name its own chain gives it (Kroger, Harris Teeter, Food 4 Less).
-Each item on the list is then matched to a product at that store, with its photo and price; **Change** offers other matches or leaves the item off the cart, and anything the store has nothing for is listed to add by hand.
+**Connecting stores, once** - **Store Accounts** lists every store on offer (Kroger, Harris Teeter, Food 4 Less), and a family connects each one it shops at.
+It is in the name drop-down (**Connect Store Accounts**) and in Manage, on phones with Manage unlocked.
+Connecting is two steps: type a ZIP code and pick the store, then sign in on the store's own page.
+Several stores can be connected at the same time, each with its own **Change Store** and **Disconnect**.
+
+**Sending the list** - a cart button joins Print and Share beside **To buy**, and never asks for a sign-in.
+With one store connected it goes straight to that store; with several it asks which.
+Each item on the list is matched to a product there, with its photo and price; **Change** offers other matches or leaves the item off the cart, and anything the store has nothing for is listed to add by hand.
+**Add to Harris Teeter Cart** (or whichever store) adds one of each chosen product, and **Open Harris Teeter Cart** opens the cart on that chain's own site.
+With nothing connected yet, the cart button opens Store Accounts.
 Where no store can be reached near a ZIP code, the pop-up says so and offers Share and Print instead.
 
 ### Stores
 
 A store comes from a **provider** on the server.
-Each provider answers the same three questions (which stores are near a ZIP code, which products match a list item there, and how the list reaches the cart) and keeps its own rules, so adding a retailer is a new provider in `functions/` and the page's pop-up does not change.
+Each provider answers the same three questions (which stores are near a ZIP code, which products match a list item there, and how the list reaches the cart) and keeps its own rules, so adding a retailer is a new provider in `functions/` and the page's pop-ups do not change.
 `STORE_PROVIDERS` says which are switched on.
 
 | Provider | Stores | How the list reaches the cart | Remembers chosen products | On |
 |---|---|---|---|---|
 | `kroger` | from the Kroger family: Kroger, Harris Teeter and Food 4 Less (one list, below) | the family signs in to its store account once, and the server adds the products to that cart | no | yes |
-| `walmart` | Walmart | a cart link opens on walmart.com with the products in it | yes | no, until Walmart's product search works |
+| `walmart` | Walmart | a cart link opens on walmart.com with the products in it; no sign-in | yes | no, until Walmart's product search works |
 
-Prices are only ever shown for the one store a family picked, never side by side across retailers.
+Prices are only ever shown for the one store a list is being sent to, never side by side across retailers.
 
 ### The Kroger family of stores
 
@@ -116,43 +123,46 @@ One Kroger developer app ("Dinner Decisions", Production) covers every chain Kro
 
 **Which chains are offered** is one list, `CHAINS_OFFERED` at the top of `functions/kroger.js`, one line per chain:
 
-| Chain | Kroger's code | About |
-|---|---|---|
-| Kroger | `KROGER` | about 1,275 stores across 15 states |
-| Harris Teeter | `HART` | about 272 stores across 7 states and DC |
-| Food 4 Less | `FOOD4LESS` | 99 stores in California, Illinois and Indiana |
+| Chain | Kroger's code | Filed under | About |
+|---|---|---|---|
+| Kroger | `KROGER` | `kroger` | about 1,275 stores across 15 states |
+| Harris Teeter | `HART` | `hart` | about 272 stores across 7 states and DC |
+| Food 4 Less | `FOOD4LESS` | `food4less` | 99 stores in California, Illinois and Indiana |
 
 That is Mike's list of Nov 25, 2026: the chains found in more than one state (store counts measured that day).
 The rest of the family (Ralphs, King Soopers, Fry's, Fred Meyer, QFC, Smith's, Dillons, Mariano's, Pick 'n Save, Metro Market, Pay Less, City Market, Baker's, Gerbes, Jay C, Foods Co, Ruler Foods) is left out.
 Adding or removing a chain is adding or removing its line; nothing else changes.
-The server enforces the list everywhere: a chain that is not on it never appears in the store list, and its stores cannot be matched against or sent to even if a phone names one.
+The server enforces the list everywhere: a chain that is not on it never appears in Store Accounts, and its stores cannot be connected, matched against or sent to even if a phone names one.
+A store must also be filed under its own chain, so a list can never go to the wrong account's cart.
 A family with only left-out chains nearby gets the same "can't send a list to a store near you yet" message as anywhere else, with Share and Print.
-A chain on the list must also have a website of its own and take pickup or delivery orders, which keeps out the fuel centers, jewelers, clinics and convenience stores Kroger's list holds too.
 
-**Signing in** - the first send shows **Sign In to Harris Teeter** (or whichever chain).
-A tap prepares a link to the store's own sign-in page, where the shopper signs in and allows Dinner Decisions to add to their cart; that is all it asks for (`cart.basic:write`), never the shopper's profile.
+Carrying a chain's code is not enough to be a store.
+Kroger files its fuel centers ("Kroger Fuel - Harpers Point Fuel") and its delivery warehouses ("Kroger - - Atlanta Shed") under `KROGER` too, so a location is offered only when it has departments beyond a gas station's.
+A chain must also have a website of its own and take pickup or delivery orders.
+
+**Signing in** - in Store Accounts, **Sign In to Harris Teeter** prepares a link to the store's own sign-in page, where the shopper signs in and allows Dinner Decisions to add to their cart; that is all it asks for (`cart.basic:write`), never the shopper's profile.
+The page says Kroger for every chain, which the app says beside the button.
 The store sends the shopper back to `https://dinnerdecisions.app/store/kroger/callback`, which Firebase Hosting hands to the `storeCallback` function.
-It finds the family from a one-time code made when the sign-in started, good for ten minutes, so it works even when an iPhone home-screen app opens the sign-in in Safari; the pop-up moves on by itself once the server has recorded the sign-in.
-**Add to Harris Teeter Cart** then adds one of each chosen product, and **Open Harris Teeter Cart** opens the cart on that chain's own site.
-**Manage** shows the store account and a **Sign Out** button.
+It finds the family and the account from a one-time code made when the sign-in started, good for ten minutes, so it works even when an iPhone home-screen app opens the sign-in in Safari.
+The page it shows links back to the app at `#accounts`, which opens Store Accounts with the store now connected; a phone that stayed on the app moves there by itself.
 
 **What is kept, and what is not** - Kroger's developer rules (Acceptable Use and Terms on developer.kroger.com) shape this, and the tests check it:
 
-- Names, prices and photos are shown exactly as Kroger returns them: names in full, photos uncropped.
-- Nothing Kroger returns is stored or cached. The family's store is kept as its id alone (no ZIP code, name or address), and the server asks Kroger for its name each time the pop-up opens.
+- Names, prices and photos are shown exactly as Kroger returns them: names in full, photos uncropped. Something sold by weight shows its price for the size Kroger gives ("$7.99 / 1 lb"), because the store prices the pack at checkout.
+- Nothing Kroger returns is stored or cached. A family's store is kept as its id alone (no ZIP code, name or address), and the server asks Kroger for its name each time it is shown.
 - Chosen products are not remembered; every week's list is searched afresh.
 - Nothing is added to a cart except on a tap of the button that names the cart.
-- Chain names appear as plain text. The chains' logos need Kroger's partnership approval in a paid feature and are not used.
+- Chain names appear as plain text. The chains' logos need Kroger's partnership approval and are not used.
 - Each pop-up says Dinner Decisions is not affiliated with the store.
 
-**The shopper's tokens** - the sign-in ends with a refresh token, which is what lets the server add to the cart later.
-It is kept in `households/<hid>/private/kroger`, which no phone can read, and is encrypted there with a key that lives only in Secret Manager (`functions/tokenbox.js`), so a copy of the database holds nothing usable; the nightly backup is such a copy.
-A refresh token works once and lasts six months, so the server replaces it at each use, one refresh at a time per family.
-Signing out, leaving Easy Mode or deleting the family deletes it.
+**The shopper's tokens** - a sign-in ends with a refresh token, which is what lets the server add to the cart later.
+Each account's is kept in `households/<hid>/private/store-<chain>`, which no phone can read, and is encrypted there with a key that lives only in Secret Manager (`functions/tokenbox.js`), so a copy of the database holds nothing usable; the nightly backup is such a copy.
+A refresh token works once and lasts six months, so the server replaces it at each use, one refresh at a time per account.
+Disconnecting the account, leaving Easy Mode or deleting the family deletes it.
 
 **Limits** - Kroger allows the whole app 10,000 product calls, 1,600 store calls and 5,000 cart calls a day, shared by every family.
 A 20-item list is about 20 product calls, so that is roughly 400 lists a day.
-Each family is capped per day (300 product searches, 80 store lookups, 20 lists sent, 15 sign-ins started), and the app stops a little short of Kroger's own limits with a plain "try again tomorrow" (`config/krogerUsage`).
+Each family is capped per day (300 product searches, 120 store lookups, 20 lists sent, 15 sign-ins started), and the app stops a little short of Kroger's own limits with a plain "try again tomorrow" (`config/krogerUsage`).
 
 ### Server functions
 
@@ -161,12 +171,13 @@ Every lookup needs keys the page must not hold, so they all run in Cloud Functio
 | Function | Does |
 |---|---|
 | `joinPlusBeta`, `leavePlusBeta` | takes or gives back a beta spot; writes `billing/plan` |
-| `storeFind` | ZIP code to nearby stores, across the providers that are on |
-| `storeMatch` | the list's items to products at the family's store |
-| `storeSignIn` | starts a store sign-in and returns the link to the store's own sign-in page |
+| `storeAccounts` | the stores on offer, the family's store at each by name, and which are signed in |
+| `storeFind` | ZIP code to nearby stores, of one chain or of every provider that is on |
+| `storeMatch` | the list's items to products at one of the family's stores |
+| `storeSignIn` | starts a sign-in for one store account and returns the link to the store's own sign-in page |
 | `storeCallback` | where the store sends the shopper back; records the sign-in (a plain web address, not a callable) |
-| `storeSend` | adds the chosen products to the signed-in shopper's cart |
-| `storeSignOut` | deletes the family's store tokens |
+| `storeSend` | adds the chosen products to the cart of one connected account |
+| `storeSignOut` | disconnects one account: deletes its tokens |
 | `familyDeleted` | when a family is deleted, gives its spot back and removes its server-only records, store tokens included |
 
 Each callable checks that the calling phone is a member of the family it names and that the family has Easy Mode, and requires the App Check pass.
@@ -408,14 +419,14 @@ Everything hangs off a household, so the app touches only two top-level collecti
 | `households/<hid>/votes` | `<weekId>__<personId>` | one document per person per week, holding an array of meal ids |
 | `households/<hid>/weeks` | `<weekId>` | the meals locked into that week's plan |
 | `households/<hid>/billing` | `plan` | `status` (`beta`, later `active`) and `since`, while the family has Easy Mode. Members read it; **only the server writes it** |
-| `households/<hid>/store` | `choice` | the family's store: `provider` and `storeId`. A Kroger-family store is kept as its id alone; a Walmart store also keeps `name`, `address`, `zip` |
-| `households/<hid>/store` | `kroger` | `linked` and `since`, while the family is signed in to its store account. Members read it; **only the server writes it** |
-| `households/<hid>/private` | `kroger` | the family's store tokens, encrypted (`box`). **Server only**: `private/` is closed to every phone |
+| `households/<hid>/stores` | the chain's short name (`hart`, `kroger`, `food4less`, `walmart`) | the store the family picked at that chain: `provider` and `storeId`. A Kroger-family store is kept as its id alone; a Walmart store also keeps `name`, `address`, `zip` |
+| `households/<hid>/links` | the chain's short name | `linked` and `since`, while the family is signed in to that store account. Members read them; **only the server writes them** |
+| `households/<hid>/private` | `store-<chain>` | that account's store tokens, encrypted (`box`). **Server only**: `private/` is closed to every phone |
 | `households/<hid>/private` | `usage` | the day's count of store calls. Server only |
 | `households/<hid>/matches` | item key from the server | the Walmart product chosen for a list item: `itemId`, `name`, `price`, `image` (https from Walmart's image servers only). Never written for a Kroger-family store |
 | `config` | `plusBeta` | the beta's `cap` and its families. Server only |
 | `config` | `krogerUsage` | the day's count of Kroger calls across every family. Server only |
-| `storeSignin` | one-time code | a store sign-in in progress: the family, the phone that started it, the proof key and when it expires. Server only, deleted when used |
+| `storeSignin` | one-time code | a store sign-in in progress: the family, which of its store accounts, the phone that started it, the proof key and when it expires. Server only, deleted when used |
 
 `allow list: if false` on `households` and on `invites` are the most load-bearing lines in `firestore.rules`.
 Without the first, one query returns every household id in the project; without the second, every code.

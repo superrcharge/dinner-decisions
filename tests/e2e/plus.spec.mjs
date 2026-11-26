@@ -1,8 +1,8 @@
 import { test, expect } from "@playwright/test";
-import { phone, startFamily, pick, stored, noErrors, noInternet, betaConfig as config, plannedFamily } from "./helpers.mjs";
+import { phone, startFamily, pick, stored, noErrors, noInternet, betaConfig as config, plannedFamily, acct } from "./helpers.mjs";
 
 // Dinner Decisions: Easy Mode ("plus" in the code), beta: a family turns it on in Manage, picks its
-// Walmart by ZIP code, and sends the week's list to a Walmart cart. The
+// Walmart by ZIP code in Store Accounts, and sends the week's list to a Walmart cart. The
 // server talks to the pretend Walmart (tests/fake-walmart.mjs), which checks
 // every request's signature as the real one does.
 
@@ -27,24 +27,33 @@ test("Easy Mode beta: turn it on, pick a Walmart, choose products, open the cart
 
   await ana.click("#tab-manage");
   await ana.click("#plusJoin");
-  await expect(ana.locator("#plusBox .row-name")).toHaveText(/Easy Mode\s*on/);
+  await expect(ana.locator("#plusBox .row-name").first()).toHaveText(/Easy Mode\s*on/);
   expect((await stored(`households/${hid}/billing/plan`)).fields.status.stringValue).toBe("beta");
 
-  // The first time: find the family's Walmart by ZIP code.
+  // The first time: the cart button leads to Store Accounts, where the
+  // family's Walmart is found by ZIP code. A Walmart needs no sign-in.
   await ana.click("#tab-shop");
   await ana.click("#storeBuy");
-  await expect(ana.locator("#dialog .dialog-title")).toHaveText("Your Store");
+  await expect(ana.locator("#dialog .dialog-title")).toHaveText("Store Accounts");
+  await acct(ana, "walmart").locator("[data-acctconnect]").click();
+  await expect(ana.locator("#dialog .dialog-title")).toHaveText("Your Walmart");
   await ana.fill("#storeZip", "123");
   await ana.click("#storeFind");
   await expect(ana.locator("#dlgError")).toHaveText("Type a 5-digit ZIP code.");
   await ana.fill("#storeZip", "28303");
   await ana.press("#storeZip", "Enter");
-  // Every store the list can be sent to, whoever runs it: here the three
-  // Walmarts beside the two Harris Teeters (stores.spec.mjs sends to those).
-  await expect(ana.locator(".store-pick")).toHaveCount(5);
+  // Walmarts only: the Harris Teeters near the same ZIP code are found
+  // under Harris Teeter (stores.spec.mjs connects those).
+  await expect(ana.locator(".store-pick")).toHaveCount(3);
   await expect(walmarts(ana)).toHaveCount(3);
   await ana.screenshot({ path: "test-results/screens/plus-stores.png" });
   await walmarts(ana).first().click();
+  await expect(acct(ana, "walmart").locator(".acct-on")).toHaveText("Connected");
+  await expect(acct(ana, "walmart").locator(".acct-sub").first()).toHaveText("Walmart Supercenter");
+  await ana.click("#dlgCancel");
+
+  // From now on the cart button goes straight to the list.
+  await ana.click("#storeBuy");
 
   // The list, matched: one product per item, the item it is for under it,
   // and what Walmart has nothing for listed to add by hand.
@@ -55,7 +64,7 @@ test("Easy Mode beta: turn it on, pick a Walmart, choose products, open the cart
   await expect(ana.locator(".store-missing")).toContainText("Unobtainium");
   await expect(ana.locator(".store-fine")).toContainText("3 items go into your cart");
   await ana.screenshot({ path: "test-results/screens/plus-list.png" });
-  const choice = (await stored(`households/${hid}/store/choice`)).fields;
+  const choice = (await stored(`households/${hid}/stores/walmart`)).fields;
   expect(choice.provider.stringValue).toBe("walmart");
   expect(choice.storeId.stringValue).toBe("1234");
 
@@ -108,10 +117,11 @@ test("Easy Mode beta: turn it on, pick a Walmart, choose products, open the cart
   await expect(onion.locator(".store-option").first()).toHaveAttribute("aria-pressed", "true");
   await expect(onion.locator(".store-option").first()).toContainText("Marketside Onion, Family Size");
 
-  // Change Store goes back to the ZIP search.
-  await ana.click("#storeChange");
+  // Store Accounts is one tap away, and Change Store goes back to the ZIP search.
+  await ana.locator("#storeWhere [data-accounts]").click();
+  await acct(ana, "walmart").locator("[data-acctconnect]").click();
   await expect(ana.locator("#storeZip")).toHaveValue("28303");
-  await ana.click("#dlgCancel");
+  await ana.click("#dlgClose");
 
   // Leaving the beta takes the cart button away.
   await ana.click("#tab-manage");
@@ -141,11 +151,11 @@ test("Easy Mode beta: spots are limited, and only the family's own phones can us
   const tryCall = (name, data) => eve.evaluate(([n, d]) =>
     firebase.functions().httpsCallable(n)(d).then(() => "ok", (e) => String(e.code).replace(/^functions\//, "")), [name, data]);
   expect(await tryCall("storeFind", { hid, zip: "28303" })).toBe("permission-denied");
-  expect(await tryCall("storeMatch", { hid, items: ["Onion"] })).toBe("permission-denied");
+  expect(await tryCall("storeMatch", { hid, chain: "walmart", items: ["Onion"] })).toBe("permission-denied");
   expect(await tryCall("leavePlusBeta", { hid })).toBe("permission-denied");
   const eveHid = await eve.evaluate(() => localStorage.getItem("dinner.householdId"));
   expect(await tryCall("storeFind", { hid: eveHid, zip: "28303" })).toBe("failed-precondition");
-  expect(await tryCall("storeMatch", { hid: eveHid, items: ["Onion"] })).toBe("failed-precondition");
+  expect(await tryCall("storeMatch", { hid: eveHid, chain: "walmart", items: ["Onion"] })).toBe("failed-precondition");
   expect(await tryCall("joinPlusBeta", { hid: eveHid })).toBe("resource-exhausted");
   noErrors(ana, eve);
 });
@@ -156,9 +166,14 @@ test("deleting a family gives its beta spot back and leaves nothing of Easy Mode
   await expect(ana.locator("#plusLeave")).toBeVisible();
   await ana.click("#tab-shop");
   await ana.click("#storeBuy");
+  await expect(ana.locator("#dialog .dialog-title")).toHaveText("Store Accounts");
+  await acct(ana, "walmart").locator("[data-acctconnect]").click();
   await ana.fill("#storeZip", "28303");
   await ana.click("#storeFind");
   await walmarts(ana).first().click();
+  await expect(acct(ana, "walmart").locator(".acct-on")).toHaveText("Connected");
+  await ana.click("#dlgCancel");
+  await ana.click("#storeBuy");
   await expect(ana.locator(".store-item")).toHaveCount(3);
   const [cart] = await Promise.all([ana.context().waitForEvent("page"), ana.click("#storeCart")]);
   await cart.close();
@@ -171,7 +186,7 @@ test("deleting a family gives its beta spot back and leaves nothing of Easy Mode
   await ana.click("#deleteGo");
   await expect(ana.locator("#banner .notice")).toHaveText("The Riveras was deleted.");
 
-  for (const p of ["billing/plan", "store/choice", "matches/onion", "matches/ground-beef"]) {
+  for (const p of ["billing/plan", "stores/walmart", "matches/onion", "matches/ground-beef"]) {
     expect(await stored(`households/${hid}/${p}`), p).toBeNull();
   }
   await expect.poll(async () => {
@@ -217,12 +232,17 @@ for (const colorScheme of ["light", "dark"]) {
       await expect(ana.locator("#storeBuy")).toBeVisible();
       await snap("03-list-buttons");
       await ana.click("#storeBuy");
+      await expect(ana.locator("#dialog .dialog-title")).toHaveText("Store Accounts");
+      await acct(ana, "walmart").locator("[data-acctconnect]").click();
       await snap("04-store-empty");
       await ana.fill("#storeZip", "28303");
       await ana.click("#storeFind");
-      await expect(ana.locator(".store-pick")).toHaveCount(5);
+      await expect(ana.locator(".store-pick")).toHaveCount(3);
       await snap("05-stores");
       await walmarts(ana).first().click();
+      await expect(acct(ana, "walmart").locator(".acct-on")).toHaveText("Connected");
+      await ana.click("#dlgCancel");
+      await ana.click("#storeBuy");
       await expect(ana.locator(".store-item")).toHaveCount(5);
       await snap("06-list");
       await ana.locator('[data-storerow="yellow-onion"] [data-storechange]').click();

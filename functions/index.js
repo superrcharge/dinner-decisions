@@ -77,7 +77,7 @@ const PLUS = ["beta", "active"];
 const FAMILY_DAILY = {
   walmart: 300,        // Walmart lookups
   krogerProducts: 300, // product searches
-  krogerStores: 80,    // ZIP lookups, and the store's details each time the sheet opens or a list is sent
+  krogerStores: 120,   // ZIP lookups, and a store's details each time it is shown, matched at or sent to
   krogerCart: 20,      // lists sent to a cart
   krogerSignIn: 15     // sign-ins started
 };
@@ -191,12 +191,13 @@ export const joinPlusBeta = onCall(CALL, async (req) => {
   });
 });
 
-// Leaving keeps the family's chosen store, and signs it out of its store
-// account: Dinner Decisions holds a shopper's tokens only while it uses them.
+// Leaving keeps the stores the family picked, and signs it out of every
+// store account: Dinner Decisions holds a shopper's tokens only while it
+// uses them.
 export const leavePlusBeta = onCall(CALL, async (req) => {
   const hid = await member(req);
   await freeSpot(hid);
-  await signOut(hid);
+  await signOutAll(hid);
   return { status: "off" };
 });
 
@@ -217,31 +218,56 @@ async function freeSpot(hid) {
 export const familyDeleted = onDocumentDeleted("households/{hid}", async (event) => {
   const hid = event.params.hid;
   await freeSpot(hid);
-  await signOut(hid);
+  await signOutAll(hid);
   await db.doc(`households/${hid}/private/usage`).delete();
 });
 
-/* ---------------- finding a store ---------------- */
+/* ---------------- a family's stores ---------------- */
+
+// A family may set up several stores, one per chain: stores/<chain> holds
+// the store it picked there ("hart" for Harris Teeter, "kroger", "food4less",
+// "walmart"). A chain that needs a sign-in also has links/<chain>, written
+// by the server once the store has confirmed it, and its tokens in
+// private/store-<chain>, which no phone can read.
+
+function chainOf(req) {
+  const chain = String((req.data && req.data.chain) || "");
+  if (!/^[a-z0-9]{1,20}$/.test(chain)) throw new HttpsError("invalid-argument", "No store given.");
+  return chain;
+}
+
+async function saved(hid, chain) {
+  const s = await db.doc(`households/${hid}/stores/${chain}`).get();
+  const provider = s.exists ? String(s.get("provider") || "") : "";
+  if (!provider) throw new HttpsError("failed-precondition", "Pick a store first.");
+  // Walmart's record is "walmart"; every other one is a Kroger-family chain.
+  if (!enabled().includes(provider) || (provider === "walmart") !== (chain === "walmart")) {
+    throw new HttpsError("failed-precondition", "That store is not available right now. Pick another store.");
+  }
+  return { provider, chain, id: String(s.get("storeId") || ""), name: String(s.get("name") || ""), address: String(s.get("address") || "") };
+}
 
 // Every store the list can be sent to near a ZIP code, across the providers
-// that are on, each under the name its own chain gives it.
+// that are on, each under the name its own chain gives it. With `chain`,
+// only that chain's stores, which is how one account is connected.
 export const storeFind = onCall({ ...CALL, secrets: STORE_SECRETS }, async (req) => {
   const hid = await member(req);
   await plus(hid);
   const zip = String((req.data && req.data.zip) || "").trim();
   if (!/^\d{5}$/.test(zip)) throw new HttpsError("invalid-argument", "Type a 5-digit ZIP code.");
+  const only = req.data && req.data.chain ? chainOf(req) : "";
 
   const find = {
     async kroger() {
       await spend(hid, "krogerStores", 1, "locations");
-      return (await kroger().stores(zip)).map((s) => ({ provider: "kroger", id: s.id, name: s.name, address: s.address }));
+      return (await kroger().stores(zip, only)).map((s) => ({ provider: "kroger", chain: s.chain, chainName: s.chainName, id: s.id, name: s.name, address: s.address }));
     },
     async walmart() {
       await spend(hid, "walmart", 1);
-      return (await walmart().stores(zip)).map((s) => ({ provider: "walmart", id: s.id, name: s.name, address: s.address, zip: s.zip }));
+      return (await walmart().stores(zip)).map((s) => ({ provider: "walmart", chain: "walmart", chainName: "Walmart", id: s.id, name: s.name, address: s.address, zip: s.zip }));
     }
   };
-  const on = enabled();
+  const on = enabled().filter((p) => !only || (p === "walmart") === (only === "walmart"));
   const done = await Promise.allSettled(on.map((p) => find[p]()));
   const stores = [];
   let failed = null;
@@ -255,13 +281,55 @@ export const storeFind = onCall({ ...CALL, secrets: STORE_SECRETS }, async (req)
   return { stores };
 });
 
-async function chosen(hid) {
-  const s = await db.doc(`households/${hid}/store/choice`).get();
-  const provider = s.exists ? String(s.get("provider") || "") : "";
-  if (!provider) throw new HttpsError("failed-precondition", "Pick a store first.");
-  if (!enabled().includes(provider)) throw new HttpsError("failed-precondition", "That store is not available right now. Pick another store.");
-  return { provider, id: String(s.get("storeId") || ""), name: String(s.get("name") || ""), address: String(s.get("address") || "") };
-}
+// The store accounts a family can connect, and where each one stands: the
+// chains on offer by their own names, the store the family picked at each,
+// and whether it is signed in. Store names are asked for now, not kept.
+export const storeAccounts = onCall({ ...CALL, secrets: STORE_SECRETS }, async (req) => {
+  const hid = await member(req);
+  await plus(hid);
+  const on = enabled();
+  const [stores, links] = await Promise.all([
+    db.collection(`households/${hid}/stores`).get(),
+    db.collection(`households/${hid}/links`).get()
+  ]);
+  const mine = {};
+  stores.forEach((s) => { mine[s.id] = s.data(); });
+  const linked = new Set();
+  links.forEach((l) => { if (l.get("linked") === true) linked.add(l.id); });
+
+  const accounts = [];
+  if (on.includes("kroger")) {
+    const picked = Object.keys(mine).filter((c) => mine[c].provider === "kroger");
+    await spend(hid, "krogerStores", 1 + picked.length, "locations");
+    let chains;
+    try {
+      chains = await kroger().chains();
+    } catch (e) {
+      throw unavailable(e, "kroger");
+    }
+    for (const c of chains.values()) {
+      let store = null;
+      if (mine[c.slug] && mine[c.slug].provider === "kroger") {
+        try {
+          const at = await kroger().store(String(mine[c.slug].storeId || ""));
+          if (at && at.chain === c.slug) store = { id: at.id, name: at.name, address: at.address };
+        } catch (e) {
+          throw unavailable(e, "kroger");
+        }
+      }
+      accounts.push({ chain: c.slug, name: c.name, provider: "kroger", mode: "account", store, picked: !!mine[c.slug], linked: linked.has(c.slug) });
+    }
+  }
+  if (on.includes("walmart")) {
+    const w = mine.walmart && mine.walmart.provider === "walmart" ? mine.walmart : null;
+    accounts.push({
+      chain: "walmart", name: "Walmart", provider: "walmart", mode: "link",
+      store: w ? { id: String(w.storeId || ""), name: String(w.name || "Walmart"), address: String(w.address || "") } : null,
+      picked: !!w, linked: !!w
+    });
+  }
+  return { accounts };
+});
 
 function listItems(req) {
   const raw = Array.isArray(req.data && req.data.items) ? req.data.items : [];
@@ -300,16 +368,16 @@ async function searchAll(items, search, who) {
 
 /* ---------------- matching the list to products ---------------- */
 
-// The family's store, and for each item on the list the products that match
-// it there. What "remembered" means is the provider's to say: Walmart's
-// chosen products come back from earlier weeks; Kroger's are searched for
-// every time. With refresh, an item is searched again even when a product is
-// remembered, which is how "Change" offers other choices.
+// One of the family's stores, and for each item on the list the products
+// that match it there. What "remembered" means is the provider's to say:
+// Walmart's chosen products come back from earlier weeks; Kroger's are
+// searched for every time. With refresh, an item is searched again even when
+// a product is remembered, which is how "Change" offers other choices.
 export const storeMatch = onCall({ ...CALL, secrets: STORE_SECRETS, timeoutSeconds: 120 }, async (req) => {
   const hid = await member(req);
   await plus(hid);
   const items = listItems(req);
-  const store = await chosen(hid);
+  const store = await saved(hid, chainOf(req));
   const refresh = !!(req.data && req.data.refresh);
   return store.provider === "walmart" ? walmartMatch(hid, store, items, refresh) : krogerMatch(hid, store, items);
 });
@@ -325,7 +393,7 @@ async function walmartMatch(hid, store, items, refresh) {
   const client = toSearch.length ? walmart() : null;
   const found = await searchAll(toSearch, async (name) => (await client.search(name, 5)).map((p) => ({ id: p.itemId, name: p.name, size: "", price: p.price, image: p.image })), "walmart");
   return {
-    store: { provider: "walmart", id: store.id, name: store.name || "Walmart", address: store.address, chainName: "Walmart", mode: "link", remembers: true },
+    store: { provider: "walmart", chain: "walmart", id: store.id, name: store.name || "Walmart", address: store.address, chainName: "Walmart", mode: "link", remembers: true },
     items: items.map((i) => {
       const r = remembered[i.key];
       return r
@@ -335,11 +403,12 @@ async function walmartMatch(hid, store, items, refresh) {
   };
 }
 
-// The family's Kroger-family store, as Kroger describes it now. Its name and
-// address are asked for each time rather than kept, and asking is also what
-// enforces the list of chains on offer: a phone can write any store id as
-// its choice, so the store is looked up before anything is matched against
-// it or sent to it, and one whose chain is not offered is refused.
+// A Kroger-family store, as Kroger describes it now. Its name and address
+// are asked for each time rather than kept, and asking is also what enforces
+// the list of chains on offer: a phone can write any store id as its choice,
+// so the store is looked up before anything is matched against it or sent
+// to it. One whose chain is not offered, or is not the chain it is filed
+// under, is refused.
 async function krogerStore(hid, store) {
   await spend(hid, "krogerStores", 1, "locations");
   let at;
@@ -348,35 +417,46 @@ async function krogerStore(hid, store) {
   } catch (e) {
     throw unavailable(e, "kroger");
   }
-  if (!at) throw new HttpsError("failed-precondition", "That store is not available any more. Pick another store.");
+  if (!at || at.chain !== store.chain) throw new HttpsError("failed-precondition", "That store is not available any more. Pick another store.");
   return at;
 }
 
 async function krogerMatch(hid, store, items) {
   const at = await krogerStore(hid, store);
-
   const toSearch = items.filter((i) => searchTerm(i.name));
   await spend(hid, "krogerProducts", toSearch.length, "products");
   const found = await searchAll(toSearch, (name) => kroger().search(name, at.id, 5), "kroger");
   return {
-    store: { provider: "kroger", id: at.id, name: at.name, address: at.address, chainName: at.chainName, mode: "account", cartUrl: cartUrl(at.domain), remembers: false },
+    store: { provider: "kroger", chain: at.chain, id: at.id, name: at.name, address: at.address, chainName: at.chainName, mode: "account", cartUrl: cartUrl(at.domain), remembers: false },
     items: items.map((i) => ({ name: i.name, key: i.key, remembered: false, options: found[i.key] || [] }))
   };
 }
 
-/* ---------------- the shopper's store account (Kroger family) ---------------- */
+/* ---------------- store accounts (Kroger family) ---------------- */
 
 // Where a family's store tokens are kept: private/ has no rule, so no phone
 // can read it. What phones may see is only that the family is signed in.
-const linkRef = (hid) => db.doc(`households/${hid}/private/kroger`);
-const shownRef = (hid) => db.doc(`households/${hid}/store/kroger`);
+const tokenRef = (hid, chain) => db.doc(`households/${hid}/private/store-${chain}`);
+const linkRef = (hid, chain) => db.doc(`households/${hid}/links/${chain}`);
 
-const needsSignIn = () => new HttpsError("failed-precondition", "Sign in to your store account again.", { reason: "sign-in" });
+const needsSignIn = () => new HttpsError("failed-precondition", "Connect this store account again in Store Accounts.", { reason: "sign-in" });
 
-async function signOut(hid) {
+// Signs the family out of one store account: its tokens are deleted.
+async function signOut(hid, chain) {
   const b = db.batch();
-  b.delete(linkRef(hid));
-  b.delete(shownRef(hid));
+  b.delete(tokenRef(hid, chain));
+  b.delete(linkRef(hid, chain));
+  (await db.collection("storeSignin").where("hid", "==", hid).get()).forEach((s) => { if (s.get("chain") === chain) b.delete(s.ref); });
+  await b.commit();
+}
+
+// And out of all of them: leaving Easy Mode, or the family being deleted.
+async function signOutAll(hid) {
+  const b = db.batch();
+  for (const ref of await db.collection(`households/${hid}/private`).listDocuments()) {
+    if (ref.id.startsWith("store-")) b.delete(ref);
+  }
+  for (const ref of await db.collection(`households/${hid}/links`).listDocuments()) b.delete(ref);
   (await db.collection("storeSignin").where("hid", "==", hid).get()).forEach((s) => b.delete(s.ref));
   await b.commit();
 }
@@ -384,30 +464,34 @@ async function signOut(hid) {
 async function accountStore(req) {
   const hid = await member(req);
   await plus(hid);
-  const store = await chosen(hid);
+  const store = await saved(hid, chainOf(req));
   if (store.provider !== "kroger") throw new HttpsError("failed-precondition", "That store does not use a sign-in.");
   return { hid, store };
 }
 
 // Starts a sign-in: hands the page the link to the store's own sign-in page.
 // The answer comes back to storeCallback carrying `state`, which is how the
-// server knows which family it belongs to. A state works once, for ten
-// minutes.
+// server knows which family and which of its stores it belongs to. A state
+// works once, for ten minutes.
 export const storeSignIn = onCall({ ...CALL, secrets: KROGER_SECRETS }, async (req) => {
-  const { hid } = await accountStore(req);
+  const { hid, store } = await accountStore(req);
+  // Only a real store of a chain on offer can have an account connected.
+  await krogerStore(hid, store);
   await spend(hid, "krogerSignIn", 1);
   const stale = await db.collection("storeSignin").where("hid", "==", hid).get();
   const b = db.batch();
   stale.forEach((s) => { if (!(Number(s.get("expiresAt")) > Date.now())) b.delete(s.ref); });
   const state = crypto.randomBytes(24).toString("base64url");
   const { verifier, challenge } = pkce();
-  b.set(db.doc(`storeSignin/${state}`), { hid, uid: req.auth.uid, verifier, expiresAt: Date.now() + SIGN_IN_MINUTES * 60000 });
+  b.set(db.doc(`storeSignin/${state}`), { hid, chain: store.chain, uid: req.auth.uid, verifier, expiresAt: Date.now() + SIGN_IN_MINUTES * 60000 });
   await b.commit();
   return { url: kroger().authorizeUrl({ redirectUri: KROGER_REDIRECT.value(), state, challenge }) };
 });
 
 function page(res, status, title, text) {
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  // Back in the app, #accounts opens Store Accounts, where the sign-in shows.
+  const back = APP_URL.value() + "#accounts";
   res.status(status).set({
     "Content-Type": "text/html; charset=utf-8",
     "Cache-Control": "no-store",
@@ -421,7 +505,7 @@ function page(res, status, title, text) {
     "main{max-width:26rem;margin:0 auto;padding:4rem 1.25rem}h1{font-size:1.375rem;line-height:1.25;margin:0 0 .5rem}p{margin:0 0 1.5rem;color:#55604F}" +
     "a{display:inline-block;background:#176B4B;color:#fff;font-weight:600;text-decoration:none;border-radius:999px;padding:.7rem 1.4rem}" +
     "@media (prefers-color-scheme:dark){body{background:#141A13;color:#E8EDE4}p{color:#AEB8A7}a{background:#57C28E;color:#0F1A12}}" +
-    "</style></head><body><main><h1>" + esc(title) + "</h1><p>" + esc(text) + '</p><a href="' + esc(APP_URL.value()) + '">Open Dinner Decisions</a></main></body></html>'
+    "</style></head><body><main><h1>" + esc(title) + "</h1><p>" + esc(text) + '</p><a href="' + esc(back) + '">Back to Dinner Decisions</a></main></body></html>'
   );
 }
 
@@ -452,8 +536,9 @@ export const storeCallback = onRequest({ secrets: KROGER_SECRETS, invoker: "publ
     return page(res, 200, "Sign-in was not finished", "Nothing was connected. " + again);
   }
   const hid = String(pending.hid);
+  const chain = String(pending.chain || "");
   const still = await db.doc(`households/${hid}/members/${pending.uid}`).get();
-  if (!still.exists || !(await hasPlus(hid))) return page(res, 400, "Sign-in was not finished", again);
+  if (!/^[a-z0-9]{1,20}$/.test(chain) || !still.exists || !(await hasPlus(hid))) return page(res, 400, "Sign-in was not finished", again);
 
   let tokens;
   try {
@@ -463,28 +548,30 @@ export const storeCallback = onRequest({ secrets: KROGER_SECRETS, invoker: "publ
     return page(res, 502, "Sign-in was not finished", "The store did not confirm the sign-in. " + again);
   }
   const b = db.batch();
-  b.set(linkRef(hid), { box: seal(tokens, KROGER_TOKEN_KEY.value(), hid), rev: 1, linkedAt: new Date().toISOString(), linkedBy: String(pending.uid) });
-  b.set(shownRef(hid), { linked: true, since: new Date().toISOString() });
+  b.set(tokenRef(hid, chain), { box: seal(tokens, KROGER_TOKEN_KEY.value(), `${hid}/${chain}`), rev: 1, linkedAt: new Date().toISOString(), linkedBy: String(pending.uid) });
+  b.set(linkRef(hid, chain), { linked: true, since: new Date().toISOString() });
   await b.commit();
-  return page(res, 200, "You're signed in", "Close this page and go back to Dinner Decisions. Your list is waiting there.");
+  return page(res, 200, "Your store account is connected", "Go back to Dinner Decisions. Your list can go straight to this store's cart from now on.");
 });
 
-// The shopper's access token, refreshed when it has run out. A refresh token
-// works once and the answer carries the next one, so only one refresh runs
-// per family at a time: a second phone sending at the same moment waits for
-// the first one's result instead of spending the same token.
-async function shopperToken(hid, fresh) {
-  const ref = linkRef(hid);
+// The shopper's access token for one store account, refreshed when it has
+// run out. A refresh token works once and the answer carries the next one,
+// so only one refresh runs per account at a time: a second phone sending at
+// the same moment waits for the first one's result instead of spending the
+// same token.
+async function shopperToken(hid, chain, fresh) {
+  const ref = tokenRef(hid, chain);
   const key = KROGER_TOKEN_KEY.value();
+  const bound = `${hid}/${chain}`;
   for (let attempt = 0; attempt < 5; attempt++) {
     const snap = await ref.get();
     if (!snap.exists) throw needsSignIn();
     let t;
     try {
-      t = open(snap.get("box"), key, hid);
+      t = open(snap.get("box"), key, bound);
     } catch (e) {
-      logger.error("store token box would not open", { hid });
-      await signOut(hid);
+      logger.error("store token box would not open", { hid, chain });
+      await signOut(hid, chain);
       throw needsSignIn();
     }
     if (!fresh && t.access && Number(t.accessUntil) - 60000 > Date.now()) return t.access;
@@ -508,21 +595,22 @@ async function shopperToken(hid, fresh) {
       next = await kroger().refresh(String(t.refresh));
     } catch (e) {
       if (e instanceof KrogerError && (e.status === 400 || e.status === 401)) {
-        // Unused for six months, or withdrawn by the shopper: sign in again.
-        await signOut(hid);
+        // Unused for six months, or withdrawn by the shopper: connect again.
+        await signOut(hid, chain);
         throw needsSignIn();
       }
       await ref.update({ refreshing: FieldValue.delete() }).catch(() => {});
       throw unavailable(e, "kroger");
     }
-    await ref.update({ box: seal(next, key, hid), rev: rev + 1, refreshing: FieldValue.delete() });
+    await ref.update({ box: seal(next, key, bound), rev: rev + 1, refreshing: FieldValue.delete() });
     return next.access;
   }
   throw unavailable({ status: "busy", message: "token refresh did not settle" }, "kroger");
 }
 
-// Adds the products the family chose to the signed-in shopper's cart: one of
-// each, and only what the page sent after the family tapped the button.
+// Adds the products the family chose to the cart of one of its connected
+// store accounts: one of each, and only what the page sent after the family
+// tapped the button.
 export const storeSend = onCall({ ...CALL, secrets: KROGER_SECRETS }, async (req) => {
   const { hid, store } = await accountStore(req);
   const raw = Array.isArray(req.data && req.data.items) ? req.data.items : [];
@@ -530,13 +618,13 @@ export const storeSend = onCall({ ...CALL, secrets: KROGER_SECRETS }, async (req
   if (!upcs.length) throw new HttpsError("invalid-argument", "Nothing to add.");
   if (upcs.length > MAX_ITEMS) throw new HttpsError("invalid-argument", `Up to ${MAX_ITEMS} items at a time.`);
   if (!upcs.every((u) => /^\d{13}$/.test(u))) throw new HttpsError("invalid-argument", "One of those products cannot be added.");
-  if (!(await linkRef(hid).get()).exists) throw needsSignIn();
+  if (!(await tokenRef(hid, store.chain).get()).exists) throw needsSignIn();
   // Nothing goes to a store whose chain is not offered, whatever the page asks.
   await krogerStore(hid, store);
   await spend(hid, "krogerCart", 1, "cart");
 
   for (const fresh of [false, true]) {
-    const access = await shopperToken(hid, fresh);
+    const access = await shopperToken(hid, store.chain, fresh);
     try {
       await kroger().cartAdd(access, upcs);
       return { added: upcs.length };
@@ -544,7 +632,7 @@ export const storeSend = onCall({ ...CALL, secrets: KROGER_SECRETS }, async (req
       // A token the store no longer accepts: one refresh, one more try.
       if (e instanceof KrogerError && e.status === 401 && !fresh) continue;
       if (e instanceof KrogerError && (e.status === 401 || e.status === 403)) {
-        await signOut(hid);
+        await signOut(hid, store.chain);
         throw needsSignIn();
       }
       if (e instanceof KrogerError && e.status === 400) {
@@ -557,9 +645,10 @@ export const storeSend = onCall({ ...CALL, secrets: KROGER_SECRETS }, async (req
   throw needsSignIn();
 });
 
-// Signs the family out of its store account: the tokens are deleted.
+// Disconnects one store account: its tokens are deleted. The page removes
+// the store it had picked there.
 export const storeSignOut = onCall(CALL, async (req) => {
   const hid = await member(req);
-  await signOut(hid);
+  await signOut(hid, chainOf(req));
   return { linked: false };
 });
