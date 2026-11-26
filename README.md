@@ -94,6 +94,7 @@ The server decides whether there is a spot and records it; a phone cannot give i
 
 **Connecting stores, once** - **Store Accounts** lists every store on offer (Kroger, Harris Teeter, Food 4 Less), and a family connects each one it shops at.
 It is in the name drop-down (**Connect Store Accounts**) and in Manage, on phones with Manage unlocked.
+Manage works here as it does everywhere else (Mike's call, Nov 26, 2026): the Manage code keeps these screens off the other phones in the house, and the server lets any phone in the family use the family's store accounts.
 Connecting is two steps: type a ZIP code and pick the store, then sign in on the store's own page.
 Several stores can be connected at the same time, each with its own **Change Store** and **Disconnect**.
 
