@@ -496,7 +496,7 @@ test("the store choice is checked field by field, and a Kroger-family store is k
   await assertFails(setDoc(ref, { ...KSTORE, extra: "padding" }));
   await assertFails(setDoc(ref, { ...KSTORE, updatedAt: "x".repeat(41) }));
   // A provider that does not exist, or none.
-  await assertFails(setDoc(ref, { ...KSTORE, provider: "instacart" }));
+  await assertFails(setDoc(ref, { ...KSTORE, provider: "someone-else" }));
   await assertFails(setDoc(ref, { storeId: "09700025", updatedAt: NOW }));
   await assertFails(setDoc(ref, { ...STORE, provider: "kroger" }));
   await assertFails(setDoc(ref, { ...KSTORE, provider: "walmart" }));
