@@ -273,7 +273,7 @@ service cloud.firestore {
       // The family's chosen store, picked by ZIP code on a phone. What may be
       // kept depends on whose store it is.
       //
-      // A Kroger-family store (Kroger, Harris Teeter, Ralphs and the rest)
+      // A Kroger-family store (Kroger, Harris Teeter, Food 4 Less)
       // is kept as its id and nothing else: Kroger does not allow storing
       // where a shopper is, so no ZIP code, name or address is written, and
       // the server asks Kroger for the store's name each time. A Walmart

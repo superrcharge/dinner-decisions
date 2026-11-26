@@ -1,8 +1,8 @@
 import { test, expect } from "@playwright/test";
 import { phone, startFamily, pick, stored, EMU, noErrors, noInternet, betaConfig, plannedFamily } from "./helpers.mjs";
 
-// Easy Mode with the Kroger family of stores: Harris Teeter, Kroger, Ralphs
-// and the rest, each under its own name. A family finds its store by ZIP
+// Easy Mode with the Kroger family of stores on offer: Kroger, Harris Teeter
+// and Food 4 Less, each under its own name. A family finds its store by ZIP
 // code, signs in to its store account once on the store's own page, and the
 // week's list goes into that cart. The server talks to the pretend Kroger
 // (tests/fake-kroger.mjs), which checks the app's keys, the sign-in's proof
@@ -355,6 +355,67 @@ test("a family near a Kroger sees Kroger, by name, and its cart on kroger.com", 
   await expect(ana.locator("#dlgError")).toHaveText("That store is not available any more. Pick another store.");
   await ana.click("#storeChange");
   await expect(title(ana)).toHaveText("Your Store");
+  noErrors(ana);
+});
+
+test("only the chains on the list are offered: a Ralphs is never shown, and nothing can be matched at it or sent to it", async ({ browser }) => {
+  const { ana, hid } = await plannedFamily(browser);
+  await ana.click("#plusJoin");
+  await expect(ana.locator("#plusLeave")).toBeVisible();
+  await ana.click("#tab-shop");
+  await ana.click("#storeBuy");
+
+  // Where the only store nearby is a chain that is not offered: the same
+  // plain message as anywhere else the app cannot send to, with Share and Print.
+  await ana.fill("#storeZip", "90807");
+  await ana.click("#storeFind");
+  await expect(ana.locator("#storeNone")).toContainText("Dinner Decisions can’t send a list to a store near 90807 yet. You can still share or print your list.");
+  await expect(ana.locator(".store-pick")).toHaveCount(0);
+  await expect(ana.locator("#storeShare")).toBeVisible();
+  await expect(ana.locator("#storePrint")).toBeVisible();
+
+  // Where both are near: Food 4 Less is offered, by its own name; the Ralphs is not there.
+  await ana.fill("#storeZip", "90221");
+  await ana.click("#storeFind");
+  await expect(ana.locator(".store-pick-name").first()).toHaveText("Food 4 Less - Gateway Plaza SC");
+  await expect(ana.locator("#storeList")).not.toContainText("Ralphs");
+  await ana.locator(".store-pick").first().click();
+  await expect(title(ana)).toHaveText("Send to Food 4 Less");
+  await expect(ana.locator(".store-item")).toHaveCount(3);
+  await expect(ana.locator("#storeSignIn")).toHaveText("Sign In to Food 4 Less");
+  await ana.click("#storeSignIn");
+  await expect(ana.locator("#storeSignInGo")).toHaveText("Continue to Food 4 Less");
+  const [tab] = await Promise.all([ana.context().waitForEvent("page"), ana.click("#storeSignInGo")]);
+  await tab.click("#allow");
+  await expect(tab.locator("h1")).toHaveText("You're signed in");
+  await tab.close();
+  await expect(ana.locator("#storeAdd")).toHaveText("Add to Food 4 Less Cart");
+  const upcs = await ana.evaluate(() => Array.from(document.querySelectorAll("img.store-img")).map((i) => i.src.split("/").pop()));
+  await ana.click("#dlgCancel");
+
+  // A phone can write any store id as its family's choice. The server looks
+  // the store up before using it: at the Ralphs nothing is matched, and a
+  // signed-in family's list cannot be sent, whatever the page asks.
+  const before = await asked();
+  await put(`households/${hid}/store/choice`, { provider: { stringValue: "kroger" }, storeId: { stringValue: "70300196" }, updatedAt: { stringValue: "x" } });
+  expect(await call(ana, "storeMatch", { hid, items: ["Onion"] })).toBe("failed-precondition");
+  expect(await call(ana, "storeSend", { hid, items: upcs })).toBe("failed-precondition");
+  const after = await asked();
+  expect(after.searches).toBe(before.searches);
+  expect(after.carts).toEqual([]);
+  await ana.click("#storeBuy");
+  await expect(ana.locator("#dlgError")).toHaveText("That store is not available any more. Pick another store.");
+  await expect(ana.locator(".store-item")).toHaveCount(0);
+  await expect(ana.locator("#storeAdd")).toHaveCount(0);
+
+  // Back at the Food 4 Less, the same list goes through.
+  await ana.click("#storeChange");
+  await ana.fill("#storeZip", "90221");
+  await ana.click("#storeFind");
+  await ana.locator(".store-pick").first().click();
+  await ana.click("#storeAdd");
+  await expect(ana.locator(".store-done")).toHaveText("3 items are in your Food 4 Less cart.");
+  await expect(ana.locator("#storeOpenCart")).toHaveAttribute("href", "https://www.food4less.com/cart");
   noErrors(ana);
 });
 

@@ -24,6 +24,8 @@ const none = { delivery: false, instore: false, curbside: false, shiptohome: fal
 const CHAINS = [
   { name: "HART", domain: "harristeeter.com", friendlyBannerName: "Harris Teeter", defaultTitle: "Harris Teeter", modalityCapabilities: grocery },
   { name: "KROGER", domain: "kroger.com", friendlyBannerName: "Kroger", defaultTitle: "Kroger", modalityCapabilities: grocery },
+  { name: "FOOD4LESS", domain: "food4less.com", friendlyBannerName: "Food4Less", defaultTitle: "Food 4 Less", modalityCapabilities: grocery },
+  // Real grocery chains that take orders, which Dinner Decisions does not offer.
   { name: "RALPHS", domain: "ralphs.com", friendlyBannerName: "Ralphs", defaultTitle: "Ralphs", modalityCapabilities: grocery },
   { name: "HARRIS TEETER FUEL CENTER", divisionNumbers: ["097"], representativeLocationId: "" },
   { name: "SHELL COMPANY", divisionNumbers: ["011"], representativeLocationId: "" },
@@ -40,7 +42,14 @@ const STORES = [
   store("01480265", "SHELL COMPANY", "Shell Company", "100 Skibo Rd", "FAYETTEVILLE", "NC", "28303"),
   store("85100017", "THE LITTLE CLINIC", "The Little Clinic", "2800 Raeford Rd", "FAYETTEVILLE", "NC", "28303")
 ];
-const ELSEWHERE = { "45140": [store("01400413", "KROGER", "Kroger - Loveland", "800 Loveland Madeira Rd", "LOVELAND", "OH", "45140")] };
+const ralphs = store("70300196", "RALPHS", "Ralphs - Cherry Carson", "2250 E Carson St", "Long Beach", "CA", "90807");
+const ELSEWHERE = {
+  "45140": [store("01400413", "KROGER", "Kroger - Loveland", "800 Loveland Madeira Rd", "LOVELAND", "OH", "45140")],
+  // A Ralphs nearer than the Food 4 Less: only the second is a chain on offer.
+  "90221": [ralphs, store("70400379", "FOOD4LESS", "Food 4 Less - Gateway Plaza SC", "1900 W Rosecrans Ave", "Compton", "CA", "90220")],
+  // Nothing but a chain that is not offered.
+  "90807": [ralphs]
+};
 const ALL = [...STORES, ...Object.values(ELSEWHERE).flat()];
 
 // Products per search, with ids fixed by the words searched for. The last

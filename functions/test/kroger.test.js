@@ -3,15 +3,18 @@ import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import {
   krogerClient, parseChains, parseStores, parseStoreDetails, parseProducts, productImage, safeImage,
-  searchTerm, cartUrl, cartBody, pkce, authorizeUrl, KrogerError, CART_SCOPE
+  searchTerm, cartUrl, cartBody, pkce, authorizeUrl, KrogerError, CART_SCOPE, CHAINS_OFFERED
 } from "../kroger.js";
 import { seal, open } from "../tokenbox.js";
 
 // Shaped like Kroger's real answers (read on Nov 25, 2026).
 const CHAINS = { data: [
   { name: "HART", domain: "harristeeter.com", friendlyBannerName: "Harris Teeter", modalityCapabilities: { delivery: true, instore: true, curbside: true, shiptohome: true } },
-  { name: "KROGER", domain: "kroger.com", friendlyBannerName: "Kroger", modalityCapabilities: { delivery: true, instore: true, curbside: true, shiptohome: true } },
-  { name: "FOODSCO", domain: "foodsco.net", friendlyBannerName: "Foods Co", modalityCapabilities: { delivery: true, instore: true, curbside: false, shiptohome: true } },
+  { name: "KROGER", domain: "kroger.com", friendlyBannerName: "Kroger", defaultTitle: "Kroger", modalityCapabilities: { delivery: true, instore: true, curbside: true, shiptohome: true } },
+  { name: "FOOD4LESS", domain: "food4less.com", friendlyBannerName: "Food4Less", defaultTitle: "Food 4 Less", modalityCapabilities: { delivery: true, instore: true, curbside: false, shiptohome: true } },
+  // Grocery chains that take orders, and are not on the list of chains offered.
+  { name: "RALPHS", domain: "ralphs.com", friendlyBannerName: "Ralphs", defaultTitle: "Ralphs", modalityCapabilities: { delivery: true, instore: true, curbside: true, shiptohome: true } },
+  { name: "KINGSOOPERS", domain: "kingsoopers.com", friendlyBannerName: "King Soopers", defaultTitle: "King Soopers", modalityCapabilities: { delivery: true, instore: true, curbside: true, shiptohome: true } },
   { name: "HARRIS TEETER FUEL", divisionNumbers: ["097"], representativeLocationId: "" },
   { name: "SHELL COMPANY", divisionNumbers: ["011"], representativeLocationId: "" },
   { name: "JEWELRY", domain: "fredmeyerjewelers.com", defaultTitle: "Fred Meyer Jewelers", modalityCapabilities: { delivery: false, instore: false, curbside: false, shiptohome: false } },
@@ -27,12 +30,35 @@ const STORE = {
   phone: "9105551234", departments: [{ departmentId: "94", name: "Pickup" }]
 };
 
-test("only grocery chains that take pickup or delivery orders are kept, each under its own name", () => {
+test("only the chains on the list are offered: Kroger, Harris Teeter and Food 4 Less, each under its own name", () => {
+  assert.deepEqual(CHAINS_OFFERED, ["KROGER", "HART", "FOOD4LESS"]);
   const chains = parseChains(CHAINS);
-  assert.deepEqual([...chains.keys()], ["HART", "KROGER", "FOODSCO"]);
+  assert.deepEqual([...chains.keys()], ["HART", "KROGER", "FOOD4LESS"]);
   assert.deepEqual(chains.get("HART"), { code: "HART", name: "Harris Teeter", domain: "harristeeter.com" });
+  // The name its own stores carry, not Kroger's short form "Food4Less".
+  assert.deepEqual(chains.get("FOOD4LESS"), { code: "FOOD4LESS", name: "Food 4 Less", domain: "food4less.com" });
+  // Ralphs and King Soopers take orders too, and are left out all the same.
+  assert.equal(chains.has("RALPHS"), false);
+  assert.equal(chains.has("KINGSOOPERS"), false);
   assert.equal(parseChains(null).size, 0);
   assert.equal(parseChains({ data: "nope" }).size, 0);
+});
+
+test("the list of chains is the one place to change: a chain added to it is offered, and being on it is not enough for a fuel center", () => {
+  assert.deepEqual([...parseChains(CHAINS, ["RALPHS", "HART"]).keys()], ["HART", "RALPHS"]);
+  assert.equal(parseChains(CHAINS, []).size, 0);
+  // Still has to have a website and take pickup or delivery orders.
+  assert.equal(parseChains(CHAINS, ["SHELL COMPANY", "JEWELRY", "COPPS", "SNEAKY"]).size, 0);
+});
+
+test("a store of a chain that is not offered is never listed, and cannot be opened by its id", () => {
+  const chains = parseChains(CHAINS);
+  const ralphs = { locationId: "70300196", chain: "RALPHS", name: "Ralphs - Cherry Carson", address: { addressLine1: "2250 E Carson St", city: "Long Beach", state: "CA", zipCode: "90807" } };
+  const f4l = { locationId: "70400379", chain: "FOOD4LESS", name: "Food 4 Less - Gateway Plaza SC", address: { addressLine1: "1900 W Rosecrans Ave", city: "Compton", state: "CA", zipCode: "90220" } };
+  assert.deepEqual(parseStores({ data: [ralphs, f4l] }, chains).map((s) => s.name), ["Food 4 Less - Gateway Plaza SC"]);
+  assert.deepEqual(parseStores({ data: [ralphs] }, chains), []);
+  assert.equal(parseStoreDetails({ data: ralphs }, chains), null);
+  assert.equal(parseStoreDetails({ data: f4l }, chains).chainName, "Food 4 Less");
 });
 
 test("stores keep Kroger's own name and address, and fuel centers and jewelers are left out", () => {

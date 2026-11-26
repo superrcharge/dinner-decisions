@@ -1,6 +1,6 @@
-// The Kroger family of stores: Kroger, Harris Teeter, Ralphs, King Soopers,
-// Fry's, QFC, Fred Meyer, Mariano's, Food 4 Less and the rest. One developer
-// app covers every chain; a family sees its own chain by name.
+// The Kroger family of stores. One developer app covers every chain Kroger
+// owns; Dinner Decisions offers the ones on CHAINS_OFFERED below (Kroger,
+// Harris Teeter and Food 4 Less), and a family sees its own chain by name.
 //
 // Three kinds of request:
 //   - with the app's own token: chains, stores near a ZIP, product search;
@@ -36,16 +36,31 @@ function text(v, max) {
   return String(v == null ? "" : v).replace(/\s+/g, " ").trim().slice(0, max);
 }
 
-// The chains a list can be sent to: ones with a website of their own that
-// take pickup or delivery orders. Kroger's list also holds fuel centers,
-// jewelers, clinics and convenience stores, which have neither. Keyed by the
-// code a store carries ("HART"), with the name Kroger gives the chain
-// ("Harris Teeter").
-export function parseChains(body) {
+// THE chains Dinner Decisions offers, by the code Kroger gives each one
+// (GET /v1/chains). One line per chain: add or remove a line to change the
+// list, and nothing else needs touching. Everything goes through it: a
+// chain that is not here never appears in the store list, its stores cannot
+// be matched against, and nothing can be sent to them.
+//
+// Mike's list, Nov 25, 2026: the chains found in more than one state. The
+// rest of the Kroger family (Ralphs, King Soopers, Fry's, Fred Meyer, QFC,
+// Smith's, Dillons, Mariano's and the others) is left out.
+export const CHAINS_OFFERED = [
+  "KROGER",     // Kroger
+  "HART",       // Harris Teeter
+  "FOOD4LESS"   // Food 4 Less
+];
+
+// The offered chains as Kroger describes them today. A chain must also have
+// a website of its own and take pickup or delivery orders, which is what
+// keeps out the fuel centers, jewelers, clinics and convenience stores that
+// Kroger's list holds too. Keyed by the code a store carries ("HART"), with
+// the chain's own name ("Harris Teeter").
+export function parseChains(body, offered = CHAINS_OFFERED) {
   const out = new Map();
   for (const c of (body && Array.isArray(body.data) ? body.data : [])) {
     const chain = parseChain(c);
-    if (chain) out.set(chain.code, chain);
+    if (chain && offered.includes(chain.code)) out.set(chain.code, chain);
   }
   return out;
 }
@@ -53,7 +68,9 @@ export function parseChains(body) {
 export function parseChain(c) {
   if (!c || typeof c !== "object") return null;
   const code = text(c.name, 40);
-  const name = text(c.friendlyBannerName, 60);
+  // The name the chain's own stores carry: "Food 4 Less" (defaultTitle),
+  // which Kroger's short form writes "Food4Less".
+  const name = text(c.defaultTitle, 60) || text(c.friendlyBannerName, 60);
   const domain = String(c.domain || "").toLowerCase();
   const can = c.modalityCapabilities || {};
   if (!code || !name || !/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(domain) || domain.length > 80) return null;
@@ -249,7 +266,7 @@ export function krogerClient({ base = DEFAULT_BASE, clientId, clientSecret, fetc
       return parseStores(found, known);
     },
 
-    // null when Kroger no longer has the store, or it is not a grocery store.
+    // null when Kroger no longer has the store, or its chain is not offered.
     async store(id) {
       try {
         const [found, known] = await Promise.all([get(`/v1/locations/${encodeURIComponent(id)}`), chains()]);

@@ -93,7 +93,7 @@ The server decides whether there is a spot and records it; a phone cannot give i
 **Leave Easy Mode** gives the spot back, signs the family out of its store account, and keeps the family's store in case it returns.
 
 **Sending the list** - a cart button joins Print and Share beside **To buy**, and opens one pop-up for every store.
-The first time, the family types its ZIP code and picks its store from the ones nearby, each under the name its own chain gives it (Harris Teeter, Kroger, Ralphs, King Soopers, Fry's and so on).
+The first time, the family types its ZIP code and picks its store from the ones nearby, each under the name its own chain gives it (Kroger, Harris Teeter, Food 4 Less).
 Each item on the list is then matched to a product at that store, with its photo and price; **Change** offers other matches or leaves the item off the cart, and anything the store has nothing for is listed to add by hand.
 Where no store can be reached near a ZIP code, the pop-up says so and offers Share and Print instead.
 
@@ -105,15 +105,29 @@ Each provider answers the same three questions (which stores are near a ZIP code
 
 | Provider | Stores | How the list reaches the cart | Remembers chosen products | On |
 |---|---|---|---|---|
-| `kroger` | the Kroger family: Kroger, Harris Teeter, Ralphs, King Soopers, Fry's, QFC, Fred Meyer, Mariano's, Food 4 Less and the rest | the family signs in to its store account once, and the server adds the products to that cart | no | yes |
+| `kroger` | from the Kroger family: Kroger, Harris Teeter and Food 4 Less (one list, below) | the family signs in to its store account once, and the server adds the products to that cart | no | yes |
 | `walmart` | Walmart | a cart link opens on walmart.com with the products in it | yes | no, until Walmart's product search works |
 
 Prices are only ever shown for the one store a family picked, never side by side across retailers.
 
 ### The Kroger family of stores
 
-One Kroger developer app ("Dinner Decisions", Production) covers every chain.
-Kroger's own list of chains says which ones take pickup or delivery orders, and only those are offered, so its fuel centers, jewelers, clinics and convenience stores never appear.
+One Kroger developer app ("Dinner Decisions", Production) covers every chain Kroger owns.
+
+**Which chains are offered** is one list, `CHAINS_OFFERED` at the top of `functions/kroger.js`, one line per chain:
+
+| Chain | Kroger's code | About |
+|---|---|---|
+| Kroger | `KROGER` | about 1,275 stores across 15 states |
+| Harris Teeter | `HART` | about 272 stores across 7 states and DC |
+| Food 4 Less | `FOOD4LESS` | 99 stores in California, Illinois and Indiana |
+
+That is Mike's list of Nov 25, 2026: the chains found in more than one state (store counts measured that day).
+The rest of the family (Ralphs, King Soopers, Fry's, Fred Meyer, QFC, Smith's, Dillons, Mariano's, Pick 'n Save, Metro Market, Pay Less, City Market, Baker's, Gerbes, Jay C, Foods Co, Ruler Foods) is left out.
+Adding or removing a chain is adding or removing its line; nothing else changes.
+The server enforces the list everywhere: a chain that is not on it never appears in the store list, and its stores cannot be matched against or sent to even if a phone names one.
+A family with only left-out chains nearby gets the same "can't send a list to a store near you yet" message as anywhere else, with Share and Print.
+A chain on the list must also have a website of its own and take pickup or delivery orders, which keeps out the fuel centers, jewelers, clinics and convenience stores Kroger's list holds too.
 
 **Signing in** - the first send shows **Sign In to Harris Teeter** (or whichever chain).
 A tap prepares a link to the store's own sign-in page, where the shopper signs in and allows Dinner Decisions to add to their cart; that is all it asks for (`cart.basic:write`), never the shopper's profile.
@@ -138,7 +152,7 @@ Signing out, leaving Easy Mode or deleting the family deletes it.
 
 **Limits** - Kroger allows the whole app 10,000 product calls, 1,600 store calls and 5,000 cart calls a day, shared by every family.
 A 20-item list is about 20 product calls, so that is roughly 400 lists a day.
-Each family is capped per day (300 product searches, 60 store lookups, 20 lists sent, 15 sign-ins started), and the app stops a little short of Kroger's own limits with a plain "try again tomorrow" (`config/krogerUsage`).
+Each family is capped per day (300 product searches, 80 store lookups, 20 lists sent, 15 sign-ins started), and the app stops a little short of Kroger's own limits with a plain "try again tomorrow" (`config/krogerUsage`).
 
 ### Server functions
 

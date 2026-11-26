@@ -10,8 +10,9 @@
 // products match a list item at a store, and how the list reaches the cart)
 // and keeps its own rules:
 //
-//   kroger   the Kroger family of chains: Kroger, Harris Teeter, Ralphs, King
-//            Soopers, Fry's and the rest, each shown under its own name. The
+//   kroger   the Kroger family of chains, each shown under its own name.
+//            Which chains are offered is one list (CHAINS_OFFERED in
+//            kroger.js: Kroger, Harris Teeter and Food 4 Less). The
 //            shopper signs in to their store account once, and the server
 //            adds the products to their cart. Kroger does not allow keeping
 //            what a shopper searched for or added, so nothing is remembered
@@ -76,7 +77,7 @@ const PLUS = ["beta", "active"];
 const FAMILY_DAILY = {
   walmart: 300,        // Walmart lookups
   krogerProducts: 300, // product searches
-  krogerStores: 60,    // ZIP lookups, and the store's details each time the sheet opens
+  krogerStores: 80,    // ZIP lookups, and the store's details each time the sheet opens or a list is sent
   krogerCart: 20,      // lists sent to a cart
   krogerSignIn: 15     // sign-ins started
 };
@@ -334,8 +335,12 @@ async function walmartMatch(hid, store, items, refresh) {
   };
 }
 
-async function krogerMatch(hid, store, items) {
-  // The store's name and address are asked for each time rather than kept.
+// The family's Kroger-family store, as Kroger describes it now. Its name and
+// address are asked for each time rather than kept, and asking is also what
+// enforces the list of chains on offer: a phone can write any store id as
+// its choice, so the store is looked up before anything is matched against
+// it or sent to it, and one whose chain is not offered is refused.
+async function krogerStore(hid, store) {
   await spend(hid, "krogerStores", 1, "locations");
   let at;
   try {
@@ -344,6 +349,11 @@ async function krogerMatch(hid, store, items) {
     throw unavailable(e, "kroger");
   }
   if (!at) throw new HttpsError("failed-precondition", "That store is not available any more. Pick another store.");
+  return at;
+}
+
+async function krogerMatch(hid, store, items) {
+  const at = await krogerStore(hid, store);
 
   const toSearch = items.filter((i) => searchTerm(i.name));
   await spend(hid, "krogerProducts", toSearch.length, "products");
@@ -376,7 +386,7 @@ async function accountStore(req) {
   await plus(hid);
   const store = await chosen(hid);
   if (store.provider !== "kroger") throw new HttpsError("failed-precondition", "That store does not use a sign-in.");
-  return hid;
+  return { hid, store };
 }
 
 // Starts a sign-in: hands the page the link to the store's own sign-in page.
@@ -384,7 +394,7 @@ async function accountStore(req) {
 // server knows which family it belongs to. A state works once, for ten
 // minutes.
 export const storeSignIn = onCall({ ...CALL, secrets: KROGER_SECRETS }, async (req) => {
-  const hid = await accountStore(req);
+  const { hid } = await accountStore(req);
   await spend(hid, "krogerSignIn", 1);
   const stale = await db.collection("storeSignin").where("hid", "==", hid).get();
   const b = db.batch();
@@ -514,13 +524,15 @@ async function shopperToken(hid, fresh) {
 // Adds the products the family chose to the signed-in shopper's cart: one of
 // each, and only what the page sent after the family tapped the button.
 export const storeSend = onCall({ ...CALL, secrets: KROGER_SECRETS }, async (req) => {
-  const hid = await accountStore(req);
+  const { hid, store } = await accountStore(req);
   const raw = Array.isArray(req.data && req.data.items) ? req.data.items : [];
   const upcs = [...new Set(raw.map((v) => String(v || "")))];
   if (!upcs.length) throw new HttpsError("invalid-argument", "Nothing to add.");
   if (upcs.length > MAX_ITEMS) throw new HttpsError("invalid-argument", `Up to ${MAX_ITEMS} items at a time.`);
   if (!upcs.every((u) => /^\d{13}$/.test(u))) throw new HttpsError("invalid-argument", "One of those products cannot be added.");
   if (!(await linkRef(hid).get()).exists) throw needsSignIn();
+  // Nothing goes to a store whose chain is not offered, whatever the page asks.
+  await krogerStore(hid, store);
   await spend(hid, "krogerCart", 1, "cart");
 
   for (const fresh of [false, true]) {

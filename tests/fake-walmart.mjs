@@ -57,7 +57,8 @@ createServer((req, res) => {
   }
   if (!signed(req)) return json(401, { errors: [{ code: 401, message: "bad signature" }] });
   if (url.pathname.endsWith("/affil/product/v2/stores")) {
-    return json(200, url.searchParams.get("zip") === "00000" ? [] : STORES);
+    // No Walmart near 00000, nor near 90807 (where the pretend Kroger has only a chain that is not offered).
+    return json(200, ["00000", "90807"].includes(url.searchParams.get("zip")) ? [] : STORES);
   }
   if (url.pathname.endsWith("/affil/product/v2/search")) {
     searches++;
