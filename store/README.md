@@ -2,7 +2,9 @@
 
 Dinner Decisions for Android and iPhone is the website wrapped with Capacitor, bundled inside the app.
 This folder holds the drafts the two stores ask for.
-Nothing here has been submitted; there are no store accounts yet.
+Both store accounts exist since Dec 5, 2026 (see "Store accounts" below).
+The Android app is on Google Play's internal test track since the same day, and its first production release, for the United States, was sent to Google for review that day too (see "Google Play Console state").
+Nothing has been uploaded to Apple yet.
 
 | File | What it is |
 |---|---|
@@ -20,14 +22,84 @@ Nothing here has been submitted; there are no store accounts yet.
 - Delete My Data, vote reminders (local notifications, Sundays at 9 AM, off by default), icon, splash and notification icon.
 - The phone's own share sheet for Share, Android's print screen for Print (a PDF to the share sheet on iPhone), a haptic tap on a vote, invite links that open the app, and the stores' age signals for the state app-store laws.
 - `mise run android-debug` builds a debug APK on Windows.
+- `mise run android-release` builds the signed release bundle Google Play takes (`build/DinnerDecisions-release.aab`); see "Release signing".
+
+## Store accounts (Dec 5, 2026)
+
+| Store | Account | State |
+|---|---|---|
+| Google Play | Organization account "Dinner Decisions" for Dinner Decisions LLC, owned by Mike's Google account | Fully verified (website, identity, trader status, phone numbers); the app exists and is on the internal test track |
+| Apple | Apple Developer Program under Mike's Apple account, Team ID `WS7948G939` | Active, but enrolled as Individual; Apple's "Individual to Organization Membership Update" was requested the same day and the Team ID stays the same |
+
+An Individual account can already use TestFlight and submit; until Apple converts it the seller shows Mike's own name.
+Do not set up tax or banking in App Store Connect before the conversion, or it has to be redone for the LLC.
+The App ID `app.dinnerdecisions` already exists on the Apple team (Xcode made it during the Nov 20 device build).
+The App Store Connect Terms of Service were not yet accepted on Dec 5, 2026; that click is Mike's, and no app record can be made before it.
+
+## Google Play Console state (Dec 5, 2026)
+
+The app "Dinner Decisions" (package `app.dinnerdecisions`, App, Free) was created in the organization account.
+
+| Part | State |
+|---|---|
+| Internal testing | Version 1 (1.0) is live for the tester list "Dinner Decisions testers" (Mike's two Google accounts). Testers join at `https://play.google.com/apps/internaltest/4700847275916623105`. Until Google reviews the app, testers see the temporary name "app.dinnerdecisions (unreviewed)". |
+| App signing | Play App Signing is on; both certificate fingerprints are in `store/app-links.json`. |
+| Store listing | Name, both descriptions, icon, feature graphic and the 6 phone screenshots from `listing.md`; AI asset declaration "Don't label assets" (the pictures are captures of the app and the pot emoji, not generated images). Saved, ready to send for review. Tablet screenshots are not attached (optional). |
+| Store settings | Category Food & Drink; contact email `hello@dinnerdecisions.app`; website `https://dinnerdecisions.app/`; no phone number. |
+| App content | Saved from `google-data-safety.md` and `content-rating.md`: privacy policy, ads (none), sign-in details (nothing restricted), target audience (18 and over), Data safety, advertising ID (no), government apps (no), financial features (none), health (none), trader status (applies) with the Terms page URL. |
+| Content ratings | Done on Mike's yes to IARC's Terms of Use: category "All Other App Types", contact `hello@dinnerdecisions.app`, answers from `content-rating.md`. Result: ESRB Everyone, PEGI 3, USK all ages, IARC 3+, each with "Users Interact". |
+| Production | Countries: United States only. Release 1 (1.0) is prepared with the same bundle as the internal test and the note "First release of Dinner Decisions."; its one warning (no deobfuscation file) is expected, because the build does not shrink its code. |
+| Sent for review | Sent Dec 5, 2026 on Mike's go: all 11 changes (the production release, the country, the listing, the declarations and the category). Google's dialog says reviews are typically completed within 7 days. |
+
+The content rating's follow-up questions are not in `content-rating.md`; they were answered from how the app works.
+Shared user content is not the primary source of content (it is a household's own list, not a place to read other people's posts); no public sharing; no block, report or chat moderation features; interactions are limited to invited people; no online content from outside the app; no age-restricted products, location sharing, digital purchases or rewards.
+Revisit the online content and digital purchases answers when Easy Mode or Plus reaches the apps.
+
+The website was published from this branch the same day, just before the review was sent (see "Website publish" below).
+Managed publishing is off, so the app goes public in the United States as soon as Google approves it.
+Watch the owner account's inbox and Play Console's Publishing overview for the result.
+Play also notes that catalog access preferences were never set, so the app is included in catalog access exports by default.
+
+## Website publish (Dec 5, 2026)
+
+The website was published from this branch with `mise run site-deploy` on Mike's go, after the rules, browser and app suites passed (30, 41 and 12 tests) and before Google's review was sent.
+`mise run live-check` passed straight after.
+
+What families see that they did not before:
+
+- The header: the week line sits under the "Picking as" chip, the two small labels are darker, the name chip and the help button are smaller, and a long name is cut with an ellipsis.
+- The dash appears as an invite code is typed.
+- Delete My Data, in the name menu and in Manage.
+- The pot icon drawn from Microsoft's Fluent Emoji.
+- Privacy Policy and Terms with the effective date December 5, 2026: the policy covers the apps, reminders, age signals and Delete My Data; the Terms credit the icon. The delete page has the new section.
+
+No "policy updated" line was shown to families (`currentPolicy()` is unchanged): nothing changed in what is collected or who it goes to, which is what the policy promises a notice for.
+The two link files are live at `/.well-known/assetlinks.json` and `/.well-known/apple-app-site-association`, both served as `application/json`.
+
+The live site is now ahead of `main`.
+Until this branch is merged into `main`, a deploy from `main` or from a branch cut from it would take all of this back off the site, the link files included.
+The uploaded version 1 app carries its own copy of the privacy page with the old date (November 17, 2026); the next build picks up the new one.
+
+## Release signing
+
+Google Play signs the app people install with its own key (Play App Signing); we sign each upload with an **upload key**.
+
+- The upload key was made on Dec 5, 2026: a PKCS12 keystore, alias `upload`, RSA 2048, valid to 2054, named for Dinner Decisions LLC.
+- It is kept out of git in `~/.dinner-decisions/play-upload/` on Mike's PC (`upload-keystore.p12` and `keystore.properties`, which holds the path, alias and password), with a backup in the NAS folder `Dinner Decisions\App Signing`.
+- `android/app/build.gradle` reads `keystore.properties` (or the file named by `DD_UPLOAD_KEY_PROPERTIES`); without it a release build is unsigned and `scripts/android-release.sh` stops.
+- Its certificate SHA-256 is in `store/app-links.json`, so invite links verify for internal test builds; Play's **App signing key certificate** SHA-256 is beside it (read from Play Console, App signing, on Dec 5, 2026).
+- Each upload needs a higher `versionCode` than the last (`android/app/build.gradle`).
+- If the upload key is lost or leaked, Play support can replace it; the app is not lost.
+
+iPhone signing is Xcode's automatic signing on the MacBook with the paid team; nothing is stored in this repo.
 
 ## What needs Mike's accounts or money
 
 | Item | Cost | Needs |
 |---|---|---|
-| Google Play Console, as an organization | $25 once | Dinner Decisions LLC approved, its D-U-N-S number, identity check |
-| Apple Developer Program, as an organization | $99 a year | The LLC, its D-U-N-S number, the dinnerdecisions.app website and an `@dinnerdecisions.app` email |
-| D-U-N-S number | Free | Requested once the LLC is approved; never pay for "expedited". Apple says to allow up to 5 business days for the number, then up to 2 business days before Apple can see it |
+| Google Play Console, as an organization | $25 once | Paid and verified Dec 5, 2026 |
+| Apple Developer Program | $99 a year | Paid Dec 5, 2026 (renews Dec 5, 2027); conversion from Individual to the LLC requested |
+| D-U-N-S number | Free | Issued Dec 1, 2026 |
 | iPhone builds on Mike's MacBook | Free | Xcode 26 or later; a free Apple ID is enough for the simulator and his own iPhone |
 | iPhone builds on GitHub Actions macOS runners | Free for a public repo | Only if the MacBook cannot run Xcode 26; Mike's yes before the workflow is pushed |
 
@@ -88,12 +160,12 @@ Firebase Authentication's own "Authorized domains" list (Authentication, Setting
 
 ## Before the first submission
 
-1. LLC approved, D-U-N-S number, then both developer accounts (above).
-2. Fill `store/app-links.json` (Apple Team ID, Play signing fingerprints) and publish the website, so invite links open the app. See `app-links.md`.
-3. Release signing: an upload key for Play (kept out of git, with a backup), and Apple certificates in GitHub Actions secrets.
+1. LLC approved, D-U-N-S number, then both developer accounts (above). Done Dec 5, 2026.
+2. Fill `store/app-links.json` (Apple Team ID, Play signing fingerprints) and publish the website, so invite links open the app. See `app-links.md`. Done Dec 5, 2026: all three values are in and the website is published.
+3. Release signing: an upload key for Play (kept out of git, with a backup). Done Dec 5, 2026, see "Release signing". Apple certificates in GitHub Actions secrets are needed only if iPhone builds move off the MacBook.
 4. iPhone build and TestFlight from GitHub Actions; sign-in works in the iPhone app (checked in the simulator, see below).
 5. Screenshots and the feature graphic are made (`mise run store-screenshots`, see `listing.md`); the iPhone set was redone on the Mac on Nov 20, 2026. Then Play internal testing and TestFlight, then review. Have a lawyer read the age-signal handling (`content-rating.md`).
-6. Privacy policy: now covers the apps, reminders and age signals; publish it with the website before the apps go live, and update its effective date then.
+6. Privacy policy: covers the apps, reminders and age signals. Published with the website on Dec 5, 2026, with that effective date.
 7. Icon artwork: done. The pot is now `icons/pot.svg`, Microsoft's Fluent Emoji "Pot of food" under the MIT License, the same drawing the Windows emoji font showed, so the icon looks the same. The licence's copyright notice is kept in `icons/pot-LICENSE.txt` and on the Terms page.
 
 ## Known gaps

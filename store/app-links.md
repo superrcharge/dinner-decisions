@@ -10,12 +10,14 @@ On a phone with the app, tapping it should open the app at the join screen; on a
 | Android claims `https://dinnerdecisions.app/` (the home page only, so privacy and other pages stay in the browser) | `android/app/src/main/AndroidManifest.xml`, `autoVerify` intent filter | Done, tested on the emulator |
 | iPhone claims `dinnerdecisions.app`, invite links only (`#join=`) | `ios/App/App/App.entitlements` and the file below | Done, not yet built on a Mac |
 | The page opens the join screen for the link, from cold or while open, once | `openAppLink` in `index.html` | Done, tested |
-| The two files Apple and Google check on the website | Written by `scripts/build-site.mjs` from `store/app-links.json` | Waits for the two values below |
+| The two files Apple and Google check on the website | Written by `scripts/build-site.mjs` from `store/app-links.json` | Done: Team ID and both Play fingerprints (app signing key and upload key) filled, and the website published, Dec 5, 2026; both files checked live |
 
-## What is missing: two values
+## The two values (filled Dec 5, 2026)
 
 Both stores check a file on the website before they let an app open its links.
-The files carry values that exist only once the developer accounts do, so the site build writes each file only when its value is filled in `store/app-links.json`:
+The files carry values that exist only once the developer accounts do, so the site build writes each file only when its value is filled in `store/app-links.json`.
+Both are filled and the website was published on Dec 5, 2026; the checks below passed that day.
+What is left is the on-device check at the end of this section, with the app installed from Play.
 
 | Value | Where to find it | File it makes |
 |---|---|---|
