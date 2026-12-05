@@ -1,5 +1,17 @@
 apply plugin: 'com.android.application'
 
+// Release signing. The Play upload key lives outside git: its place, alias and
+// passwords come from a properties file (storeFile, storePassword, keyAlias,
+// keyPassword), named by DD_UPLOAD_KEY_PROPERTIES or found in the home folder.
+// Without that file a release build is left unsigned, and scripts/android-release.sh
+// refuses to hand it over. See store/README.md, "Release signing".
+def uploadKeyFile = file(System.getenv('DD_UPLOAD_KEY_PROPERTIES') ?:
+        "${System.getProperty('user.home')}/.dinner-decisions/play-upload/keystore.properties")
+def uploadKey = new Properties()
+if (uploadKeyFile.exists()) {
+    uploadKeyFile.withInputStream { uploadKey.load(it) }
+}
+
 android {
     namespace = "app.dinnerdecisions"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -16,8 +28,21 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        release {
+            if (uploadKeyFile.exists()) {
+                storeFile file(uploadKey['storeFile'])
+                storePassword uploadKey['storePassword']
+                keyAlias uploadKey['keyAlias']
+                keyPassword uploadKey['keyPassword']
+            }
+        }
+    }
     buildTypes {
         release {
+            if (uploadKeyFile.exists()) {
+                signingConfig signingConfigs.release
+            }
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
