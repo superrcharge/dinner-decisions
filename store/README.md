@@ -76,8 +76,8 @@ What families see that they did not before:
 No "policy updated" line was shown to families (`currentPolicy()` is unchanged): nothing changed in what is collected or who it goes to, which is what the policy promises a notice for.
 The two link files are live at `/.well-known/assetlinks.json` and `/.well-known/apple-app-site-association`, both served as `application/json`.
 
-The live site is now ahead of `main`.
-Until this branch is merged into `main`, a deploy from `main` or from a branch cut from it would take all of this back off the site, the link files included.
+This branch was merged into `main` the same day (pull request 2), so `main` matches the live site.
+A branch cut from `main` before that merge (`plus-beta`, `kroger-stores`) must take `main` in before any website deploy from it, or all of this comes back off the site, the link files included.
 The uploaded version 1 app carries its own copy of the privacy page with the old date (November 17, 2026); the next build picks up the new one.
 
 ## Release signing
