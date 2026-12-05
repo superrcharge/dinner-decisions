@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="description" content="Everyone in the house votes on this week's dinners from their own phone, and the shopping list builds itself. Free, with no accounts and no email.">
 <title>Dinner Decisions - Family dinner voting and shopping list</title>
 <link rel="canonical" href="https://dinnerdecisions.app/">
@@ -134,7 +134,7 @@
   .wrap {
     max-width: 680px;
     margin: 0 auto;
-    padding: 20px 16px 0;
+    padding: max(20px, calc(env(safe-area-inset-top, 0px) + 10px)) 16px 0;
   }
 
   /* ---------- masthead ---------- */
@@ -149,6 +149,11 @@
 
   .wordmark {
     font-family: var(--display);
+    /* Takes what the controls leave, so it wraps to two lines before a long
+       name is cut, and never grows past one line. */
+    flex: 1 1 0;
+    min-width: min-content;
+    max-width: max-content;
     font-optical-sizing: auto;
     font-weight: 700;
     font-size: 30px;
@@ -158,17 +163,21 @@
     text-wrap: balance;
   }
 
+  /* Sits under the name chip, on the right: on a phone the wordmark wraps
+     to two lines and that corner was empty. It reads as a second line
+     under "Picking as". */
   .week-line {
     font-family: var(--mono);
     font-size: 12px;
     letter-spacing: .04em;
     text-transform: uppercase;
     color: var(--ink-muted);
-    margin-top: 6px;
+    text-align: left;
   }
 
   .whoami {
-    flex: none;
+    flex: 0 1 auto;
+    min-width: 0;
     display: flex;
     align-items: center;
     gap: 9px;
@@ -176,21 +185,25 @@
 
   .whoami-label {
     font-family: var(--mono);
-    font-size: 10px;
-    letter-spacing: .1em;
+    flex: none;
+    white-space: nowrap;
+    font-size: 12px;
+    letter-spacing: .04em;
     text-transform: uppercase;
-    color: var(--ink-faint);
+    color: var(--ink-muted);
   }
 
   .chip {
     font: inherit;
     font-weight: 600;
-    font-size: 14px;
+    font-size: 13px;
+    min-width: 5.5em;
+    max-width: 100%;
     color: var(--ink);
     background: var(--surface);
     border: 1px solid var(--line-strong);
     border-radius: var(--r-pill);
-    padding: 6px 13px;
+    padding: 4px 13px;
     cursor: pointer;
     display: inline-flex;
     align-items: center;
@@ -199,10 +212,23 @@
 
   .chip:hover { border-color: var(--accent); }
   .chip .caret { color: var(--ink-faint); font-size: 11px; }
+  /* A long name is cut with an ellipsis rather than pushing the row off
+     the screen. */
+  .chip #whoName { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
   .masthead-side {
-    flex: none;
+    flex: 0 1 auto;
+    min-width: 0;
     display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+  }
+
+  .masthead-controls {
+    display: flex;
+    min-width: 0;
+    justify-content: flex-end;
     align-items: center;
     gap: 8px;
   }
@@ -211,8 +237,8 @@
      one row of controls. */
   .help-btn {
     flex: none;
-    width: 34px;
-    height: 34px;
+    width: 29px;
+    height: 29px;
     padding: 0;
     font: inherit;
     font-weight: 700;
@@ -262,6 +288,7 @@
   }
 
   .help-legal a { color: inherit; }
+  .menu-note a { color: var(--accent); }
 
   /* Under the welcome card. The accent colour, not the muted text colour, so
      the privacy link stands out the way CalOPPA expects. */
@@ -300,16 +327,28 @@
 
   /* ---------- tabs ---------- */
 
+  /* Inside the phone apps the page runs under the status bar. This paints the
+     ground color there, so nothing scrolls through above the stuck tab strip.
+     On the website the inset is 0 and it has no height. */
+  body::before {
+    content: "";
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    height: env(safe-area-inset-top, 0px);
+    background: var(--ground);
+    z-index: 21;
+  }
+
   /* Sticks to the top so the tabs stay reachable from anywhere in a long
      list. It bleeds past the wrap's padding so the ground and the rule run
      the full width rather than leaving gutters for content to show through.
-     The negative top margin makes the gap from the week line's letters to
-     the pill the same 12px as the pill to the rule below: the week line's
-     box runs about 5px below its capitals, and the 8px top padding has to
+     The negative top margin makes the gap from the masthead's last letters
+     to the pill about the same 12px as the pill to the rule below: a text
+     box runs a few px below its capitals, and the 8px top padding has to
      stay for when the bar is stuck to the top of the screen. */
   .tabbar {
     position: sticky;
-    top: 0;
+    top: env(safe-area-inset-top, 0px);
     z-index: 20;
     margin: -3px -16px 18px;
     padding: 8px 16px 12px;
@@ -450,7 +489,7 @@
     font-size: 10px;
     letter-spacing: .1em;
     text-transform: uppercase;
-    color: var(--ink-faint);
+    color: var(--ink-muted);
     margin-bottom: 3px;
   }
 
@@ -1468,18 +1507,18 @@
 
 <div class="wrap">
   <header class="masthead">
-    <div>
-      <h1 class="wordmark">Dinner Decisions</h1>
-      <div class="week-line" id="weekLine">&nbsp;</div>
-    </div>
+    <h1 class="wordmark">Dinner Decisions</h1>
     <div class="masthead-side">
-      <div class="whoami">
-        <span class="whoami-label">Picking as</span>
-        <button class="chip" id="whoBtn" type="button">
-          <span id="whoName">Choose&hellip;</span><span class="caret">&#9662;</span>
-        </button>
+      <div class="masthead-controls">
+        <div class="whoami">
+          <span class="whoami-label">Picking as</span>
+          <button class="chip" id="whoBtn" type="button">
+            <span id="whoName">Choose&hellip;</span><span class="caret">&#9662;</span>
+          </button>
+        </div>
+        <button class="help-btn" id="helpBtn" type="button" aria-label="How it works" title="How it works">?</button>
       </div>
-      <button class="help-btn" id="helpBtn" type="button" aria-label="How it works" title="How it works">?</button>
+      <div class="week-line" id="weekLine">&nbsp;</div>
     </div>
   </header>
 
@@ -1554,6 +1593,7 @@
     <button class="btn btn-quiet" id="stopManagingBtn" type="button">Stop managing on this phone</button>
 
     <p class="eyebrow">Delete</p>
+    <button class="btn btn-quiet" id="deleteMineManage" type="button">Delete My Data</button>
     <button class="btn btn-danger" id="deleteFamily" type="button">Delete this family</button>
   </section>
 </div>
@@ -1699,8 +1739,21 @@
 
   function showCode(code) { return code.slice(0, 5) + "-" + code.slice(5); }
 
+  // Puts the dash in as the code is typed, so the box reads like the invite.
+  // A pasted link is left alone, since parseCode reads the code out of it.
+  function formatCodeInput(el) {
+    var raw = el.value;
+    if (/join=|\//.test(raw)) return;
+    var code = parseCode(raw).slice(0, 10);
+    var shown = code.length > 5 ? showCode(code) : code;
+    if (shown !== raw) el.value = shown;
+  }
+
+  // Inside the store apps the page's own address belongs to the app, which
+  // no other phone can open, so there an invite always points at the site.
   function inviteLink(code) {
-    return location.origin + location.pathname + location.search + "#join=" + code;
+    var base = isNativeApp() ? "https://dinnerdecisions.app/" : location.origin + location.pathname + location.search;
+    return base + "#join=" + code;
   }
 
   // Firestore holds a write in its offline queue until the server answers and
@@ -2402,6 +2455,7 @@
   // The phone's own share sheet (Messages, other apps, Copy and so on).
   // Where there is none, the text is copied and the button shows a tick.
   function shareText(btnId, title, text) {
+    if (shareNative({ title: title, text: text })) return;
     if (navigator.share) {
       navigator.share({ title: title, text: text }).catch(function () {});
       return;
@@ -2440,6 +2494,7 @@
     // it (and Save to Files, Messages and the rest come with it). Built
     // without waiting on anything, so the tap still counts as the gesture
     // the share sheet needs.
+    if (appleTouch() && sharePdfNative(listPdf(items, meals), "Shopping list " + WEEK_LABEL.replace(/^Week of /, "") + ".pdf")) return;
     if (appleTouch() && navigator.share && window.File) {
       var file = new File([listPdf(items, meals)],
         "Shopping list " + WEEK_LABEL.replace(/^Week of /, "") + ".pdf", { type: "application/pdf" });
@@ -2459,6 +2514,7 @@
           (it.meals.length > 1 ? '<span class="print-for">' + esc(it.meals.join(", ")) + "</span>" : "") + "</li>";
       }).join("") + "</ul>" +
       '<p class="print-foot">Dinner Decisions</p>';
+    if (printNative("Shopping list - " + WEEK_LABEL)) return;
     if (!printTitle) printTitle = document.title;
     document.title = "Shopping list - " + WEEK_LABEL;
     document.body.classList.add("printing");
@@ -2893,6 +2949,8 @@
       '<div class="menu-row"><span>' + esc(S.hname || S.hid) + '</span>' +
       '<button class="menu-link" type="button" id="leaveFamily">Leave</button></div>' +
       '<button class="menu-item menu-add" type="button" id="inviteBtn">Invite someone</button>' +
+      '<button class="menu-item menu-add" type="button" id="deleteMine">Delete My Data</button>' +
+      remindersRow() +
       '<div class="menu-sep"></div>' +
       '<div class="menu-head">Who is picking</div>';
   }
@@ -3220,6 +3278,7 @@
     if (!code) return;
     var link = inviteLink(code);
     var text = "Join " + S.hname + " on Dinner Decisions to vote on this week’s dinners. Code: " + showCode(code);
+    if (shareNative({ title: "Dinner Decisions", text: text, url: link })) return;
     if (navigator.share) {
       navigator.share({ title: "Dinner Decisions", text: text, url: link }).catch(function () {});
       return;
@@ -3551,6 +3610,319 @@
     });
   }
 
+  /* ---------------- deleting this phone's own data ---------------- */
+
+  // What both app stores call deleting an account. There is no account, so
+  // it is everything that ties this phone to anyone: its place in the family,
+  // the name it picks as and that name's votes, everything the app keeps on
+  // the phone, and the anonymous sign-in itself. The meals stay, because the
+  // rest of the house still uses them; Delete this family removes those.
+  //
+  // Kept in one block with its own click listener, so it touches nothing the
+  // rest of the page does.
+  function openDeleteMine() {
+    var person = me();
+    openDialog("Delete my data",
+      '<h2 class="dialog-title">Delete your data on this phone?</h2>' +
+      '<div class="menu-note">This takes this phone out of ' + esc(S.hname || "the family") +
+      (person ? ", removes the name <strong>" + esc(person.name) + "</strong> and its votes from the family on every phone," : "") +
+      " and clears everything Dinner Decisions keeps on this phone. It cannot be undone.</div>" +
+      '<div class="menu-note">Everyone else keeps the family&rsquo;s meals. To delete the whole family for everyone, ' +
+      "use <strong>Delete this family</strong> in Manage. " +
+      '<a href="delete.html" id="deleteMineMore">More about deleting your data</a></div>' +
+      '<div class="menu-stack"><button class="btn btn-danger" id="deleteMineGo" type="button">Delete My Data</button></div>' +
+      errorLine() + cancelRow());
+  }
+
+  // The name's votes and the name go first, this phone's membership after
+  // them (nothing can be deleted once it is gone), then the phone itself is
+  // wiped. Each step needs the server, so a lost signal stops it with the
+  // family still reachable and the button ready to try again.
+  function submitDeleteMine() {
+    if (!$("deleteMineGo") || $("deleteMineGo").disabled || notReady("deleteMineGo", submitDeleteMine)) return;
+    busy("deleteMineGo", true, "Deleting…");
+    dialogError("");
+
+    var db = S.db;
+    var root = db.collection("households").doc(S.hid);
+    var pid = me() ? S.meId : "";
+    var refs = [];
+
+    var read = pid
+      ? serverGet(root.collection("votes").where("personId", "==", pid)).then(function (snap) {
+          snap.docs.forEach(function (d) { refs.push(d.ref); });
+          refs.push(root.collection("people").doc(pid));
+        })
+      : Promise.resolve();
+
+    read.then(function () {
+      var chain = Promise.resolve();
+      for (var i = 0; i < refs.length; i += 400) {
+        (function (chunk) {
+          chain = chain.then(function () {
+            var b = db.batch();
+            chunk.forEach(function (r) { b.delete(r); });
+            return withTimeout(b.commit(), 20000);
+          });
+        })(refs.slice(i, i + 400));
+      }
+      return chain;
+    }).then(function () {
+      S.leaving = true;
+      return withTimeout(root.collection("members").doc(S.uid).delete());
+    }).then(wipePhone).catch(function (e) {
+      console.warn("delete my data failed", e);
+      S.leaving = false;
+      busy("deleteMineGo", false);
+      dialogError(failText(e));
+    });
+  }
+
+  // The anonymous sign-in is deleted outright, so the next start is a new,
+  // unconnected identity. Then Firestore's own offline copy and every key
+  // the page keeps go, and the page starts again on the welcome card.
+  function wipePhone() {
+    var user = firebase.auth().currentUser;
+    var signOut = function () { return firebase.auth().signOut(); };
+    return withTimeout(user ? user.delete().catch(signOut) : Promise.resolve(), 8000)
+      .catch(function () {})
+      .then(function () {
+        disconnect();
+        return setReminders(false).catch(function () {});
+      })
+      .then(function () {
+        return S.db.terminate().then(function () { return S.db.clearPersistence(); }).catch(function () {});
+      })
+      .then(function () {
+        try {
+          Object.keys(localStorage).forEach(function (k) {
+            if (k.indexOf("dinner.") === 0) localStorage.removeItem(k);
+          });
+        } catch (e) {}
+        LS.set("notice", "Your data was deleted from this phone.");
+        location.reload();
+      });
+  }
+
+  // The one line the wipe leaves behind, read once after the reload.
+  (function () {
+    var note = LS.get("notice");
+    if (note) { LS.del("notice"); S.notice = note; }
+  })();
+
+  document.addEventListener("click", function (ev) {
+    var hit = ev.target.closest ? ev.target.closest("#deleteMine,#deleteMineManage,#deleteMineGo") : null;
+    if (!hit) return;
+    if (hit.id === "deleteMineGo") return submitDeleteMine();
+    openDeleteMine();
+  });
+
+  /* ---------------- the store apps ---------------- */
+
+  // The Android and iPhone apps run this same page inside Capacitor, bundled
+  // with the app (scripts/build-app.mjs). Everything native is asked for only
+  // when it is there, so on the website none of this shows and nothing
+  // changes.
+  function isNativeApp() {
+    var cap = window.Capacitor;
+    return !!(cap && cap.isNativePlatform && cap.isNativePlatform());
+  }
+
+  var nativePlugins = {};
+  function nativePlugin(name) {
+    var cap = window.Capacitor;
+    if (!isNativeApp() || !cap.registerPlugin || !(cap.isPluginAvailable && cap.isPluginAvailable(name))) return null;
+    return nativePlugins[name] || (nativePlugins[name] = cap.registerPlugin(name));
+  }
+
+  // Vote reminders: one notification a week, on Sunday morning, when the new
+  // week's list opens. It is scheduled on the phone itself as a repeating
+  // local notification, so there is no server, and nothing about the family
+  // leaves the phone. Off until someone turns it on, per phone.
+  var REMINDER = {
+    id: 7001,
+    title: "Dinner Decisions",
+    body: "A new week has started. Pick the dinners you’d like.",
+    // The plugin counts weekdays from Sunday = 1.
+    on: { weekday: 1, hour: 9, minute: 0 },
+    when: "Sundays at 9 AM, on this phone."
+  };
+
+  function remindersOn() { return LS.get("reminders") === "1"; }
+
+  function setReminders(on) {
+    var ln = nativePlugin("LocalNotifications");
+    if (!on) LS.del("reminders");
+    if (!ln) return Promise.resolve(false);
+    if (!on) {
+      return ln.cancel({ notifications: [{ id: REMINDER.id }] }).then(function () { return false; }, function () { return false; });
+    }
+    return ln.requestPermissions().then(function (p) {
+      if (!p || p.display !== "granted") return false;
+      return ln.schedule({
+        notifications: [{
+          id: REMINDER.id,
+          title: REMINDER.title,
+          body: REMINDER.body,
+          // A reminder need not land to the minute. Without this Android
+          // sends the person to the "Alarms & reminders" settings first.
+          isExactNotification: false,
+          schedule: { on: REMINDER.on, allowWhileIdle: true }
+        }]
+      }).then(function () { LS.set("reminders", "1"); return true; });
+    });
+  }
+
+  // Reminders belong to being in a family: a phone that has left one, or
+  // whose family was deleted, stops getting them. Checked whenever the app
+  // starts or goes to the background, and only touches the schedule when
+  // something has changed.
+  function syncReminders() {
+    if (remindersOn() && !S.hid) setReminders(false);
+  }
+
+  function remindersRow() {
+    if (!nativePlugin("LocalNotifications")) return "";
+    var on = remindersOn();
+    return '<div class="menu-sep"></div>' +
+      '<div class="menu-row"><span>Vote reminders</span>' +
+      '<button class="menu-link" type="button" id="remindToggle" aria-pressed="' + on + '">' + (on ? "Turn Off" : "Turn On") + "</button></div>" +
+      '<div class="menu-note" id="remindNote">' + REMINDER.when + "</div>";
+  }
+
+  function toggleReminders() {
+    var btn = $("remindToggle");
+    if (!btn || btn.disabled) return;
+    btn.disabled = true;
+    var want = !remindersOn();
+    setReminders(want).catch(function (e) { console.warn("reminders failed", e); return false; }).then(function (on) {
+      var b = $("remindToggle"), note = $("remindNote");
+      if (!b) return;
+      b.disabled = false;
+      b.textContent = on ? "Turn Off" : "Turn On";
+      b.setAttribute("aria-pressed", String(on));
+      note.textContent = !on && want ? "Notifications are turned off for Dinner Decisions in this phone’s settings." : REMINDER.when;
+    });
+  }
+
+  document.addEventListener("click", function (ev) {
+    if (ev.target.closest && ev.target.closest("#remindToggle")) toggleReminders();
+  });
+
+  if (isNativeApp()) {
+    document.addEventListener("visibilitychange", syncReminders);
+    setTimeout(syncReminders, 0);
+  }
+
+  // Sharing inside the apps. Android's WebView has no navigator.share, so
+  // there the website would copy instead; the Share plugin opens the phone's
+  // own share sheet on both platforms. False on the website, whose own path
+  // then runs.
+  function shareNative(opts) {
+    var sh = nativePlugin("Share");
+    if (!sh) return false;
+    sh.share(opts).catch(function () {}); // closing the sheet rejects
+    return true;
+  }
+
+  // Printing on Android. Its WebView ignores window.print(), so the app hands
+  // the page to Android's own print screen (PrintPlugin.java in android/),
+  // which lays it out with the same print styles a browser uses. The
+  // "printing" class only matters to print styles, so it can stay on.
+  function printNative(jobName) {
+    var pr = nativePlugin("Print");
+    if (!pr) return false;
+    document.body.classList.add("printing");
+    pr.print({ name: jobName }).catch(function (e) { console.warn("print failed", e); });
+    return true;
+  }
+
+  // Printing on iPhone: the list goes to the share sheet as a PDF, as the
+  // website does in Safari, and the sheet's Print action prints it. The
+  // file is written to the app's cache first, since the sheet takes files.
+  function sharePdfNative(bytes, name) {
+    var fs = nativePlugin("Filesystem"), sh = nativePlugin("Share");
+    if (!fs || !sh) return false;
+    var bin = "";
+    for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    fs.writeFile({ path: name, data: btoa(bin), directory: "CACHE" })
+      .then(function (r) { return sh.share({ files: [r.uri] }); })
+      .catch(function (e) { console.warn("share failed", e); });
+    return true;
+  }
+
+  // A light tap under the finger when a dinner is picked or unpicked.
+  document.addEventListener("click", function (ev) {
+    var hp = ev.target.closest && ev.target.closest("[data-meal],[data-unpick]") && nativePlugin("Haptics");
+    if (hp) hp.impact({ style: "LIGHT" }).catch(function () {});
+  }, true);
+
+  // Invite links open the app on a phone that has it (Android App Links,
+  // iPhone universal links). Android passes a cold start's link as the
+  // launch URL and later ones as events; iPhone can pass both for one tap,
+  // so the same link within a few seconds is taken once.
+  var lastLink = { url: "", at: 0 };
+  function openAppLink(url) {
+    if (!url || S.ageHold) return;
+    if (url === lastLink.url && Date.now() - lastLink.at < 5000) return;
+    lastLink = { url: url, at: Date.now() };
+    var code = /join=/.test(url) ? parseCode(url) : "";
+    if (code) openJoin(code);
+  }
+
+  // Age signals. Where a state law asks for it, Google Play and the App
+  // Store tell an app the person's age range and, for a supervised minor,
+  // whether a parent has approved the app's latest changes. The app asks
+  // each time it opens, keeps the answer only in memory, and holds only when
+  // the store says a parent has declined; any other answer, or none, leaves
+  // the app as it is. iPhone asks only where the law applies, so nobody
+  // else sees Apple's prompt.
+  function checkAgeSignals() {
+    var as = nativePlugin("AgeSignals");
+    if (!as) return Promise.resolve(null);
+    var ask = window.Capacitor.getPlatform() === "ios"
+      ? as.getRegulatoryRequirements().then(function (r) {
+          return r && r.ageAssuranceRequired ? as.requestAgeRange({ ageGates: [13, 16, 18] }) : null;
+        })
+      : as.requestAgeRange();
+    return ask.then(function (r) {
+      var declined = !!(r && r.significantChange && r.significantChange.status === "DECLINED");
+      if (declined && !S.ageHold) holdForAge();
+      if (!declined && S.ageHold) { S.ageHold = false; closeSheet(); }
+      return r;
+    }, function () { return null; }); // no store, old store, offline: carry on
+  }
+
+  function holdForAge() {
+    var store = window.Capacitor.getPlatform() === "ios" ? "the App Store" : "Google Play";
+    openDialog("A parent needs to approve this",
+      '<h2 class="dialog-title">A parent needs to approve this</h2>' +
+      '<div class="menu-note" id="ageHoldNote">' + esc(store) + " says a parent or guardian hasn&rsquo;t approved the latest " +
+      "version of Dinner Decisions on this phone. Once they approve it in " + esc(store) + ", open the app again.</div>");
+    S.ageHold = true;
+  }
+
+  if (isNativeApp()) {
+    var appPlugin = nativePlugin("App");
+    if (appPlugin) {
+      appPlugin.addListener("appUrlOpen", function (e) { openAppLink(e && e.url); });
+      // Android keeps the launch link for the app's whole run, so after a
+      // reload (Delete My Data reloads) the same invite is not offered again.
+      appPlugin.getLaunchUrl().then(function (r) {
+        var url = (r && r.url) || "";
+        try {
+          if (sessionStorage.getItem("launchLink") === url) return;
+          sessionStorage.setItem("launchLink", url);
+        } catch (e) {}
+        openAppLink(url);
+      }, function () {});
+      // Android's WebView sends no visibilitychange when the app goes to the
+      // background and comes back, so the app's own resume event is used.
+      appPlugin.addListener("resume", function () { checkAgeSignals(); syncReminders(); });
+    }
+    checkAgeSignals();
+  }
+
   // A listener refused by the rules means this phone may no longer be in the
   // family: someone deleted it, or removed this phone. Ask the server once
   // before acting, so a passing hiccup does not throw a family off a phone.
@@ -3650,8 +4022,9 @@
   }
 
   function closeSheet() {
-    // On the old address the moving notice is all there is to see.
-    if (S.moving) return;
+    // On the old address the moving notice is all there is to see, and in
+    // the apps a parent's "no" from the app store stays up (holdForAge).
+    if (S.moving || S.ageHold) return;
     S.sheetOpen = false;
     S.sheet = null;
     $("sheetHost").innerHTML = "";
@@ -3787,6 +4160,7 @@
   // The delete button arms only once the family's name has been typed.
   document.addEventListener("input", function (ev) {
     if (ev.target.id === "deleteConfirm") $("deleteGo").disabled = !deleteArmed();
+    if (ev.target.id === "joinCode") formatCodeInput(ev.target);
     if (ev.target.id === "joinCode" || ev.target.id === "startFamily" || ev.target.id === "startName") dialogError("");
   });
 
@@ -4010,7 +4384,11 @@
       // App Check: reCAPTCHA Enterprise quietly vouches that requests come
       // from this page on its own addresses, never with a puzzle. The site
       // key is public, like the apiKey. Before any other service starts.
-      if (!EMULATED && firebase.appCheck) {
+      // Not inside the store apps: they run at localhost, where reCAPTCHA
+      // cannot pass, and its scripts would load from outside the app. The
+      // apps need native App Check (Play Integrity, App Attest) before
+      // Firestore enforcement is turned on.
+      if (!EMULATED && firebase.appCheck && !isNativeApp()) {
         try {
           firebase.appCheck().activate(new firebase.appCheck.ReCaptchaEnterpriseProvider(APP_CHECK_SITE_KEY), true);
         } catch (e) { console.warn("App Check did not start", e); }
