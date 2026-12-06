@@ -203,11 +203,12 @@ export const joinPlusBeta = onCall(CALL, async (req) => {
 
 // Leaving keeps the stores the family picked, and signs it out of every
 // store account: Dinner Decisions holds a shopper's tokens only while it
-// uses them.
+// uses them. The sign-out comes first: a phone sees the family as out of
+// Easy Mode the moment its spot is freed, and no token may outlast that.
 export const leavePlusBeta = onCall(CALL, async (req) => {
   const hid = await member(req);
-  await freeSpot(hid);
   await signOutAll(hid);
+  await freeSpot(hid);
   return { status: "off" };
 });
 
@@ -227,8 +228,8 @@ async function freeSpot(hid) {
 // with it. The page deletes everything a phone can see.
 export const familyDeleted = onDocumentDeleted("households/{hid}", async (event) => {
   const hid = event.params.hid;
-  await freeSpot(hid);
   await signOutAll(hid);
+  await freeSpot(hid);
   await db.doc(`households/${hid}/private/usage`).delete();
 });
 
