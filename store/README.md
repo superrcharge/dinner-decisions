@@ -4,7 +4,7 @@ Dinner Decisions for Android and iPhone is the website wrapped with Capacitor, b
 This folder holds the drafts the two stores ask for.
 Both store accounts exist since Dec 5, 2026 (see "Store accounts" below).
 The Android app is on Google Play's internal test track since the same day, and its first production release, for the United States, was sent to Google for review that day too (see "Google Play Console state").
-The iPhone app's record exists in App Store Connect since Dec 5, 2026, with its listing filled in, and version 1.0 build 1 was uploaded from the MacBook on Dec 6, 2026 (see "App Store Connect state").
+The iPhone app's version 1.0 (build 1, uploaded from the MacBook) was sent to Apple for review by Mike on Dec 6, 2026 (see "App Store Connect state").
 
 | File | What it is |
 |---|---|
@@ -77,18 +77,21 @@ The name under the icon on the phone is still "Dinner Decisions" (`CFBundleDispl
 | Age rating | Answered from `content-rating.md`: user-generated content yes, everything else no or none, not Made for Kids. Result: 4+. |
 | App Privacy | Privacy policy URL, the delete page as the User Privacy Choices URL, and the three data types from `apple-privacy.md` (Name, Other User Content, User ID: app functionality, linked to the user, no tracking). Published Dec 5, 2026 on Mike's yes; publishing states that the answers are accurate and will be kept up to date, so update them here first whenever what the app collects changes. |
 | Pricing and availability | Free. United States only. Not offered on Apple Silicon Macs or Apple Vision Pro (never tried there). Distribution: public. |
-| App Review information | Sign-in required is off; the note from `reviewer-notes.md` is in, still with its `[REVIEWER INVITE CODE]` placeholder. Contact name, phone and email are empty. |
+| App Review information | Sign-in required is off. Dec 6, 2026: the reviewer family's invite code is in the note in place of the placeholder, and the contact is Mike Charge, the LLC phone number and `hello@dinnerdecisions.app`. |
 | Version release | Left at Apple's default, "Automatically release this version" after approval. |
 | App Compliance | Nothing answered: the two China mainland items do not apply to a United States only app, and the Digital Services Act set-up is only needed to sell in the EU. |
 
-Left before it can be sent for review:
+Sent for review on Dec 6, 2026: Mike clicked "Add for Review" himself after the phone checks, and the version shows "Waiting for Review".
+Earlier the same day: build 1 was processed by Apple within minutes of the upload ("Ready to Submit", no export compliance question asked), selected on the version page and saved; the review note and contact were filled in and saved.
+Version release is still Apple's default, so the app goes public in the United States as soon as Apple approves it.
+Watch the mikecharge10 inbox and the App Store Connect app for the result; a rejection comes with a message in App Review's Resolution Center on the version page.
+After approval, delete The Millers from the reviewer profile on the PC and start a new family for the next review (see "The reviewer family").
 
-1. The uploaded build selected on the version page, once Apple has processed it. Done: see "On the MacBook".
-2. The reviewer family's invite code put in place of `[REVIEWER INVITE CODE]` in the review note.
-3. The review contact's name, phone and email.
-4. Mike's go for the submission itself.
+### TestFlight
 
-Items 2 and 3 were ready to type in on Dec 5, 2026, but App Store Connect had signed itself out and signing in is Mike's.
+An internal group "Dinner Decisions testers" was made on Dec 6, 2026 with automatic distribution on, so every build uploaded from Xcode reaches it without another step.
+Mike (the account holder) is its one tester and installed build 1 on his iPhone from the TestFlight app the same day; he ran the checks listed under "Known gaps" and reported them done.
+A build in TestFlight lasts 90 days.
 
 ### The reviewer family
 
@@ -108,7 +111,7 @@ No way to reach the MacBook from the PC is set up, so the build starts there.
 3. A few minutes later the build shows under TestFlight; install it on the iPhone from the TestFlight app and try reminders and an invite link (the two things left from the Nov 20 device test).
 4. On the version page, pick the build under "Build".
 
-Done on Dec 6, 2026 (Xcode 27.2, macOS Tahoe): `mise run ios-release` ran unchanged on its first try.
+Done on Dec 6, 2026 (Xcode 27.2, macOS Tahoe): `mise run ios-release` ran unchanged on its first try, and steps 3 and 4 followed the same day (see "TestFlight").
 The dry run (`bash scripts/ios-release.sh --no-upload`) archived and exported first; the real run then uploaded version 1.0 build 1 in about three minutes end to end.
 Xcode's cached team record still called `WS7948G939` a "Personal Team" from the Nov 20 run, which did not matter: `-allowProvisioningUpdates` refreshed it, made the App Store provisioning profile and used a cloud-managed Apple Distribution certificate (no certificate is kept in the Mac's keychain).
 The archive's entitlements were checked with `codesign -d --entitlements -` before the upload: both are in, and the exported app has `get-task-allow` off and `beta-reports-active` on.
@@ -234,6 +237,8 @@ Firebase Authentication's own "Authorized domains" list (Authentication, Setting
   Phone, on the live project in the demo family: sign-in, the haptic tap on a pick, Share invite, Share plan, Share list, Print and the reminder prompt (declined, and the note about the phone's settings showed) all work.
   The known iPhone sign-in problem is dealt with: Firebase Auth's compat SDK loads Google's popup sign-in helper (an iframe from `apis.google.com`) on phones, which is the known cause of slow or stuck sign-in inside iPhone apps.
   `scripts/build-app.mjs` removes that helper from the app's copy only (the change Firebase recommends for Capacitor); the Android device test and `mise run ios-test` check a fresh install signs in within seconds.
-  Left for the TestFlight build: turning reminders on on a real phone, and invite links once `store/app-links.json` has the Team ID.
-  A free team cannot carry the two entitlements in `App.entitlements`, so the device build used a local empty copy (never committed); the project file is unchanged.
+  A free team cannot carry the two entitlements in `App.entitlements`, so that device build used a local empty copy (never committed); the project file is unchanged.
+- **iPhone: TestFlight build 1 on Dec 6, 2026**, the first signed store build, installed on Mike's iPhone from TestFlight.
+  Mike ran the four checks left from Nov 20 (reminders Turn On with a test reminder, an invite link tapped in Messages opening the join screen, a fresh install signing in within seconds, and the notch, home bar, keyboard, dark mode, splash and icon) in his test family and reported them done; the details are not written down here, so ask him before relying on any one of them.
+  The reviewer family (The Millers) was not joined from his phone.
 - Google Play now lists Android 17 (API 37). Capacitor 8 targets API 36, which Play accepts for new apps until its next yearly deadline (normally August).
