@@ -6,7 +6,12 @@ import { phone, startFamily, joinWith, addMe, pick, stored, storedCount, noError
 // two separate storages and two anonymous sign-ins, as on real phones.
 const OLD = "http://localhost:5180/index.html?emu=1";
 const NEW = /^http:\/\/127\.0\.0\.1:5180\//;
-const uid = (page) => page.evaluate(() => firebase.auth().currentUser.uid);
+// After a reload the page shows the saved name before Firebase has restored
+// the sign-in, so wait for the sign-in rather than read it at once.
+const uid = async (page) => {
+  await page.waitForFunction(() => !!firebase.auth().currentUser);
+  return page.evaluate(() => firebase.auth().currentUser.uid);
+};
 
 async function familyOnOldAddress(browser, opts = {}) {
   const page = await phone(browser, { url: OLD, ...opts });
