@@ -256,6 +256,91 @@ service cloud.firestore {
                               && optString(request.resource.data, 'updatedAt', 40);
         allow delete: if isMember(hid);
       }
+
+      /* ---- Dinner Decisions Plus ---- */
+
+      // LOAD-BEARING. Whether the family has Plus. Only the server writes it
+      // (joinPlusBeta, and later payments), so no phone can give itself Plus.
+      // A phone may delete it only on the way out with the household itself,
+      // as with private/join.
+      match /billing/plan {
+        allow get: if isMember(hid);
+        allow create, update: if false;
+        allow delete: if isMember(hid)
+                      && !existsAfter(/databases/$(database)/documents/households/$(hid));
+      }
+
+      // The stores a family has set up, one per chain, each picked by ZIP
+      // code on a phone: stores/hart is its Harris Teeter, stores/kroger its
+      // Kroger, stores/walmart its Walmart. What may be kept depends on
+      // whose store it is.
+      //
+      // A Kroger-family store (Kroger, Harris Teeter, Food 4 Less) is kept
+      // as its id and nothing else: Kroger does not allow storing where a
+      // shopper is, so no ZIP code, name or address is written, and the
+      // server asks Kroger for the store's name each time. Which chains are
+      // offered, and that a store really belongs to the chain it is filed
+      // under, the server checks before using it. A Walmart store keeps its
+      // name, address and ZIP code as before.
+      match /stores/{chain} {
+        allow read: if isMember(hid);
+        allow create, update: if isMember(hid)
+                              && chain.matches('^[a-z0-9]{1,20}$')
+                              && optString(request.resource.data, 'updatedAt', 40)
+                              && ((request.resource.data.provider == 'kroger'
+                                   && chain != 'walmart'
+                                   && request.resource.data.keys().hasOnly(['provider', 'storeId', 'updatedAt'])
+                                   && request.resource.data.storeId is string
+                                   && request.resource.data.storeId.matches('^[0-9A-Za-z]{8}$'))
+                                  || (request.resource.data.provider == 'walmart'
+                                      && chain == 'walmart'
+                                      && request.resource.data.keys().hasOnly(['provider', 'storeId', 'name', 'address', 'zip', 'updatedAt'])
+                                      && request.resource.data.storeId is string
+                                      && request.resource.data.storeId.matches('^[0-9]{1,10}$')
+                                      && text(request.resource.data.name, 80)
+                                      && optString(request.resource.data, 'address', 160)
+                                      && optString(request.resource.data, 'zip', 10)));
+        allow delete: if isMember(hid);
+      }
+
+      // LOAD-BEARING. Which store accounts the family is signed in to, one
+      // record per chain. Only the server writes them, after the store
+      // itself has confirmed the sign-in (storeCallback), so no phone can
+      // claim an account it did not sign in to. The tokens themselves are in
+      // private/store-<chain>, which has no rule and is closed to every
+      // phone. A phone may delete these only on the way out with the
+      // household itself, as with billing/plan; disconnecting an account is
+      // the server's storeSignOut.
+      match /links/{chain} {
+        allow read: if isMember(hid);
+        allow create, update: if false;
+        allow delete: if isMember(hid)
+                      && !existsAfter(/databases/$(database)/documents/households/$(hid));
+      }
+
+      // The Walmart product the family chose for a list item, so next week's
+      // list picks it again. The key is made by the server (storeMatch). The
+      // photo is drawn as an image, so only https on Walmart's image servers.
+      // Kroger-family products are never written here: Kroger does not allow
+      // keeping what a shopper chose.
+      match /matches/{key} {
+        allow read: if isMember(hid);
+        allow create, update: if isMember(hid)
+                              && key.matches('^[a-z0-9-]{1,100}$')
+                              && request.resource.data.keys().hasOnly(['itemId', 'name', 'price', 'image', 'updatedAt'])
+                              && request.resource.data.itemId is string
+                              && request.resource.data.itemId.matches('^[0-9]{1,15}$')
+                              && text(request.resource.data.name, 200)
+                              && (!('price' in request.resource.data)
+                                  || request.resource.data.price == null
+                                  || request.resource.data.price is number)
+                              && optString(request.resource.data, 'image', 500)
+                              && (!('image' in request.resource.data)
+                                  || request.resource.data.image == ''
+                                  || request.resource.data.image.matches('^https://([a-z0-9-]+[.])*walmartimages[.]com/[^"<>]*$'))
+                              && optString(request.resource.data, 'updatedAt', 40);
+        allow delete: if isMember(hid);
+      }
     }
   }
 }

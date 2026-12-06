@@ -1,0 +1,15 @@
+{
+  "name": "dinner-decisions-functions",
+  "private": true,
+  "description": "Server side of Dinner Decisions: Easy Mode: the beta sign-up, the store lookups, and the store sign-in and cart.",
+  "type": "module",
+  "main": "index.js",
+  "engines": { "node": "22" },
+  "scripts": {
+    "test": "node --test \"test/*.test.js\""
+  },
+  "dependencies": {
+    "firebase-admin": "^14.5.1",
+    "firebase-functions": "^7.4.0"
+  }
+}

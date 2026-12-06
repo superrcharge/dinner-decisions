@@ -27,6 +27,18 @@ run = "npm run test:rules"
 description = "Run the browser tests against the local emulators"
 run = "npm run test:e2e"
 
+[tasks.functions-test]
+description = "Run the server functions' unit tests (store parsing, signing, sign-in and the token lock)"
+run = "npm run test:functions"
+
+[tasks.functions-deploy]
+description = "Publish the server functions to the live project (needs Blaze and the store secrets set)"
+run = "npm run functions:deploy"
+
+[tasks.store-demo]
+description = "Run the app on this computer against the real Kroger family of stores, for a real sign-in and cart add (needs the app's keys file)"
+run = "node scripts/store-demo.mjs"
+
 [tasks.rules-deploy]
 description = "Publish firestore.rules to the live project (needs `firebase login` once)"
 run = "npm run rules:deploy"
