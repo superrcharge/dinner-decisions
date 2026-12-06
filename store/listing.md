@@ -21,6 +21,10 @@ Dinner Decisions
 
 16 characters.
 
+On the Apple App Store the name is `Dinner Decisions - Family Vote` (30 characters).
+Apple refused the plain name on Dec 5, 2026 as already in use, and Mike chose "Family Vote".
+Google Play, the name under the icon on the phone, and the website all keep "Dinner Decisions".
+
 **Category:** Food & Drink (both stores).
 Apple secondary category: Lifestyle.
 
@@ -125,12 +129,14 @@ Re-run it after any change to how the app looks.
 | Google Play | Phone screenshots | 6 at 1080 x 1920 | `store/screenshots/play-phone/` |
 | Google Play | 7-inch tablet screenshots | 6 at 1080 x 1920 | `store/screenshots/play-tablet-7in/` |
 | Google Play | 10-inch tablet screenshots | 6 at 1440 x 2560 | `store/screenshots/play-tablet-10in/` |
-| Apple | iPhone 6.9" screenshots | 6 at 1320 x 2868 | `store/screenshots/apple-iphone-6.9in/` |
+| Apple | iPhone 6.3" screenshots (the required size) | 6 at 1206 x 2622 | `store/screenshots/apple-iphone-6.3in/` |
+| Apple | iPhone 6.9" screenshots (optional) | 6 at 1320 x 2868 | `store/screenshots/apple-iphone-6.9in/` |
 | Apple | App icon | 1024 x 1024 | Already in the Xcode project; App Store Connect takes it from the build. |
 
 Meal icons are emoji, which each phone draws with its own font.
 The Play sets use Google's Noto Color Emoji, as Android does.
-The iPhone set is made on the Mac (last on Nov 20, 2026), so it shows Apple's emoji, as an iPhone does; made on Windows it would fall back to Noto.
+The iPhone sets are made on the Mac (last on Nov 20, 2026), so they show Apple's emoji, as an iPhone does; made on Windows they would fall back to Noto.
+The 6.3" set in the repo was resampled from that Mac-made 6.9" set on Dec 5, 2026, when App Store Connect turned out to require the size; the next Mac run replaces it with a direct capture.
 
 Screenshot captions, one per screen, set above each screen on the app's green:
 

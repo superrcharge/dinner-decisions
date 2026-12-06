@@ -4,7 +4,7 @@ Dinner Decisions for Android and iPhone is the website wrapped with Capacitor, b
 This folder holds the drafts the two stores ask for.
 Both store accounts exist since Dec 5, 2026 (see "Store accounts" below).
 The Android app is on Google Play's internal test track since the same day, and its first production release, for the United States, was sent to Google for review that day too (see "Google Play Console state").
-Nothing has been uploaded to Apple yet.
+The iPhone app's record exists in App Store Connect since Dec 5, 2026, with its listing filled in; no build has been uploaded to Apple yet (see "App Store Connect state").
 
 | File | What it is |
 |---|---|
@@ -34,7 +34,7 @@ Nothing has been uploaded to Apple yet.
 An Individual account can already use TestFlight and submit; until Apple converts it the seller shows Mike's own name.
 Do not set up tax or banking in App Store Connect before the conversion, or it has to be redone for the LLC.
 The App ID `app.dinnerdecisions` already exists on the Apple team (Xcode made it during the Nov 20 device build).
-The App Store Connect Terms of Service were not yet accepted on Dec 5, 2026; that click is Mike's, and no app record can be made before it.
+Mike accepted the App Store Connect Terms of Service on Dec 5, 2026, and the app record was made the same day.
 
 ## Google Play Console state (Dec 5, 2026)
 
@@ -59,6 +59,57 @@ The website was published from this branch the same day, just before the review 
 Managed publishing is off, so the app goes public in the United States as soon as Google approves it.
 Watch the owner account's inbox and Play Console's Publishing overview for the result.
 Play also notes that catalog access preferences were never set, so the app is included in catalog access exports by default.
+
+## App Store Connect state (Dec 5, 2026)
+
+The app record was created under Mike's Apple account: Apple ID `6843452272`, bundle ID `app.dinnerdecisions`, SKU `dinnerdecisions-ios`, primary language English (U.S.), iOS version 1.0, "Prepare for Submission".
+
+The App Store name is **Dinner Decisions - Family Vote**.
+Apple refused the plain "Dinner Decisions" as already in use by another developer's app record, and names are unique across the whole App Store.
+The name under the icon on the phone is still "Dinner Decisions" (`CFBundleDisplayName`), and Google Play keeps the plain name.
+
+| Part | State |
+|---|---|
+| Version 1.0 text | Promotional text, description, keywords, Support URL and Marketing URL (`https://dinnerdecisions.app/`), copyright "2026 Dinner Decisions LLC", all from `listing.md`. Saved. |
+| Screenshots | 6 in the required 6.3" slot (`store/screenshots/apple-iphone-6.3in/`) and 6 in the optional 6.9" slot (`store/screenshots/apple-iphone-6.9in/`). |
+| App Information | Subtitle; categories Food & Drink and Lifestyle; content rights: no third-party content. |
+| Age rating | Answered from `content-rating.md`: user-generated content yes, everything else no or none, not Made for Kids. Result: 4+. |
+| App Privacy | Privacy policy URL, the delete page as the User Privacy Choices URL, and the three data types from `apple-privacy.md` (Name, Other User Content, User ID: app functionality, linked to the user, no tracking). Published Dec 5, 2026 on Mike's yes; publishing states that the answers are accurate and will be kept up to date, so update them here first whenever what the app collects changes. |
+| Pricing and availability | Free. United States only. Not offered on Apple Silicon Macs or Apple Vision Pro (never tried there). Distribution: public. |
+| App Review information | Sign-in required is off; the note from `reviewer-notes.md` is in, still with its `[REVIEWER INVITE CODE]` placeholder. Contact name, phone and email are empty. |
+| Version release | Left at Apple's default, "Automatically release this version" after approval. |
+| App Compliance | Nothing answered: the two China mainland items do not apply to a United States only app, and the Digital Services Act set-up is only needed to sell in the EU. |
+
+Left before it can be sent for review:
+
+1. A build uploaded from the MacBook (see "On the MacBook"); the version page has no build to select until then.
+2. The reviewer family's invite code put in place of `[REVIEWER INVITE CODE]` in the review note.
+3. The review contact's name, phone and email.
+4. Mike's go for the submission itself.
+
+Items 2 and 3 were ready to type in on Dec 5, 2026, but App Store Connect had signed itself out and signing in is Mike's.
+
+### The reviewer family
+
+A sample family, "The Millers", was started on the live site on Dec 5, 2026 for the reviewers: 16 starter meals, two people (Sam and Alex) and a few votes.
+A family lives in the live database, not in a build, so one started on the website is the same family the store build joins.
+Its invite code and the browser profile that started it are kept outside this repo, in `~/.dinner-decisions/reviewer-family/` on Mike's PC (`family.json` and `profile/`).
+After approval, delete it from that profile (Manage, Delete this family) and start a new one for the next review.
+
+### On the MacBook
+
+No way to reach the MacBook from the PC is set up, so the build starts there.
+
+1. Xcode, Settings, Accounts: the Apple account that owns team `WS7948G939` is signed in.
+2. In the repo: `git pull`, `npm ci`, then `mise run ios-release`.
+   It archives the app with automatic signing and uploads it to App Store Connect.
+   The script was written on Windows and has not been run on the Mac yet, so the first run is also its test.
+   The fallback is Xcode itself: open `ios/App/App.xcodeproj`, pick the team under Signing & Capabilities, then Product, Archive, Distribute App, App Store Connect.
+3. A few minutes later the build shows under TestFlight; install it on the iPhone from the TestFlight app and try reminders and an invite link (the two things left from the Nov 20 device test).
+4. On the version page, pick the build under "Build".
+
+App Store Connect asks for a 6.3" iPhone set (1206 x 2622 or 1179 x 2556) as the required size; the 6.9" set is now the optional one.
+The 6.3" set attached on Dec 5, 2026 is the Mac-made 6.9" set resampled on Windows, so it keeps Apple's emoji; `mise run store-screenshots` on the Mac now makes it directly.
 
 ## Website publish (Dec 5, 2026)
 
@@ -92,6 +143,7 @@ Google Play signs the app people install with its own key (Play App Signing); we
 - If the upload key is lost or leaked, Play support can replace it; the app is not lost.
 
 iPhone signing is Xcode's automatic signing on the MacBook with the paid team; nothing is stored in this repo.
+`mise run ios-release` archives and uploads (see "On the MacBook").
 
 ## What needs Mike's accounts or money
 
@@ -119,6 +171,7 @@ Apple:
   Xcode 26.0 to 26.3 run on macOS Sequoia 15.6 or later, Xcode 26.4 to 26.6 need macOS Tahoe 26.2, and Xcode 27.x needs macOS Tahoe 26.6.
 - TestFlight: up to 100 internal testers with no review; up to 10,000 external testers after the first build passes beta review; a build lasts 90 days.
 - Screenshots: 1 to 10 per size; 1320 x 2868 is accepted for the large iPhone size, which is what `store/screenshots/apple-iphone-6.9in/` holds.
+  Seen in App Store Connect on Dec 5, 2026: the required iPhone size is now 6.3" (see "App Store Connect state").
 - The App Privacy answers and a privacy policy URL are required to submit; an app that creates accounts must offer deletion inside the app.
 
 Google Play:
