@@ -44,6 +44,11 @@ export async function startFamily(page, family, name) {
   const link = await page.textContent("#codeLink");
   await page.click("#dlgCancel");
   await expect(page.locator("#whoName")).toHaveText(name);
+  // The name is written without waiting for the server. Let it land, so a
+  // test that reloads straight after does not take the pending write away
+  // with the page.
+  const hid = await page.evaluate(() => localStorage.getItem("dinner.householdId"));
+  await expect.poll(async () => JSON.stringify(await stored("households/" + hid + "/people"))).toContain(name);
   return { code, link };
 }
 
