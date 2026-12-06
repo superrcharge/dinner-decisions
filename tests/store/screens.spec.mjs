@@ -26,7 +26,8 @@ const SETS = [
   { key: "play-phone", w: 1080, h: 1920, css: 390 },
   { key: "play-tablet-7in", w: 1080, h: 1920, css: 600 },
   { key: "play-tablet-10in", w: 1440, h: 2560, css: 800 },
-  { key: "apple-iphone-6.9in", w: 1320, h: 2868, css: 430 }
+  { key: "apple-iphone-6.9in", w: 1320, h: 2868, css: 430 },
+  { key: "apple-iphone-6.3in", w: 1206, h: 2622, css: 402 }
 ];
 
 const SHOTS = [
