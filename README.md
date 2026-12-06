@@ -160,9 +160,16 @@ The page it shows links back to the app at `#accounts`, which opens Store Accoun
 **Logos** - Store Accounts can show each chain's logo at the left of its row, and the "which store" list beside each store.
 The files are in `icons/stores/`, exactly as Kroger publishes them on its Branding Guidelines page for developers, and are shown whole and unaltered on white.
 Kroger allows these logos in an add-to-cart experience only while it does not make money, directly or indirectly; a paid app has to ask for a partnership first.
-So they are behind one switch on the server, `STORE_LOGOS`, which is **off unless set to `on`** (in `functions/.env` for a deploy; the tests and `store-demo` turn it on).
-Turning it on for the free beta is Mike's call.
-It has to be off again before Easy Mode takes payment, unless Kroger has agreed in writing.
+So they are behind one setting on the server, `STORE_LOGOS`, kept in `functions/.env`:
+
+| Value | Who sees logos |
+|---|---|
+| `off` (the default when unset) | nobody |
+| `on` | families in the free beta only; a family that pays sees store names without logos |
+| `approved` | every family; only once Kroger has agreed in writing to logos in a paid plan |
+
+Mike turned them **on for the free beta** on Dec 5, 2026.
+Because `on` already leaves paying families out, nothing has to be remembered or switched when Easy Mode starts taking payment.
 With it off the rows are the same without the logo box.
 
 **The shopper's tokens** - a sign-in ends with a refresh token, which is what lets the server add to the cart later.

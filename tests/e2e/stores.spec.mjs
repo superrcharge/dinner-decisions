@@ -554,6 +554,25 @@ test("only the chains on the list are offered: a Ralphs is never shown, and noth
   noErrors(ana);
 });
 
+test("store logos are for the free beta: a family that pays sees the same stores by name, without logos", async ({ browser }) => {
+  const { ana, hid } = await easyFamily(browser);
+  await openAccounts(ana);
+  await expect(ana.locator(".acct-logo img")).toHaveCount(3);
+  await ana.click("#dlgCancel");
+
+  // The same family once it pays (written around the rules, as payments
+  // will). Kroger allows its logos only while Easy Mode makes no money.
+  await put(`households/${hid}/billing/plan`, { status: { stringValue: "active" }, since: { stringValue: "2026-12-05T00:00:00.000Z" } });
+  await openAccounts(ana);
+  await expect(ana.locator(".acct-name")).toHaveText(["Kroger", "Harris Teeter", "Food 4 Less", "Walmart"]);
+  await expect(ana.locator(".acct-logo")).toHaveCount(0);
+  await expect(ana.locator(".acct-logo-gap")).toHaveCount(0);
+  await expect(ana.locator("#acctList")).not.toHaveClass(/has-logos/);
+  await expect(acct(ana, "hart").locator("[data-acctconnect]")).toHaveAttribute("aria-label", "Connect Harris Teeter");
+  await ana.screenshot({ path: "test-results/screens/stores-accounts-paid-no-logos.png" });
+  noErrors(ana);
+});
+
 test("leaving Easy Mode or deleting the family disconnects every store account and leaves no token behind", async ({ browser }) => {
   const { ana, hid } = await easyFamily(browser);
   await connectAccount(ana, "hart", "Harris Teeter", "28303", HT);
