@@ -82,10 +82,31 @@ The name under the icon on the phone is still "Dinner Decisions" (`CFBundleDispl
 
 Left before it can be sent for review:
 
-1. A build uploaded from the MacBook (Xcode, then TestFlight); the version page has no build to select until then.
-2. A reviewer family started in that build, and its invite code put in place of `[REVIEWER INVITE CODE]` in the review note (the code stays out of this repo).
+1. A build uploaded from the MacBook (see "On the MacBook"); the version page has no build to select until then.
+2. The reviewer family's invite code put in place of `[REVIEWER INVITE CODE]` in the review note.
 3. The review contact's name, phone and email.
 4. Mike's go for the submission itself.
+
+Items 2 and 3 were ready to type in on Dec 5, 2026, but App Store Connect had signed itself out and signing in is Mike's.
+
+### The reviewer family
+
+A sample family, "The Millers", was started on the live site on Dec 5, 2026 for the reviewers: 16 starter meals, two people (Sam and Alex) and a few votes.
+A family lives in the live database, not in a build, so one started on the website is the same family the store build joins.
+Its invite code and the browser profile that started it are kept outside this repo, in `~/.dinner-decisions/reviewer-family/` on Mike's PC (`family.json` and `profile/`).
+After approval, delete it from that profile (Manage, Delete this family) and start a new one for the next review.
+
+### On the MacBook
+
+No way to reach the MacBook from the PC is set up, so the build starts there.
+
+1. Xcode, Settings, Accounts: the Apple account that owns team `WS7948G939` is signed in.
+2. In the repo: `git pull`, `npm ci`, then `mise run ios-release`.
+   It archives the app with automatic signing and uploads it to App Store Connect.
+   The script was written on Windows and has not been run on the Mac yet, so the first run is also its test.
+   The fallback is Xcode itself: open `ios/App/App.xcodeproj`, pick the team under Signing & Capabilities, then Product, Archive, Distribute App, App Store Connect.
+3. A few minutes later the build shows under TestFlight; install it on the iPhone from the TestFlight app and try reminders and an invite link (the two things left from the Nov 20 device test).
+4. On the version page, pick the build under "Build".
 
 App Store Connect asks for a 6.3" iPhone set (1206 x 2622 or 1179 x 2556) as the required size; the 6.9" set is now the optional one.
 The 6.3" set attached on Dec 5, 2026 is the Mac-made 6.9" set resampled on Windows, so it keeps Apple's emoji; `mise run store-screenshots` on the Mac now makes it directly.
@@ -122,6 +143,7 @@ Google Play signs the app people install with its own key (Play App Signing); we
 - If the upload key is lost or leaked, Play support can replace it; the app is not lost.
 
 iPhone signing is Xcode's automatic signing on the MacBook with the paid team; nothing is stored in this repo.
+`mise run ios-release` archives and uploads (see "On the MacBook").
 
 ## What needs Mike's accounts or money
 

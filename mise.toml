@@ -59,6 +59,10 @@ run = "bash scripts/ios-sim.sh"
 description = "Build the iPhone app, run it fresh in the iOS Simulator against the Firebase emulators, and check it starts and signs in (Mac only)"
 run = "npx firebase emulators:exec --only auth,firestore --project demo-dinner-decisions \"node --test tests/ios/simulator.test.mjs\""
 
+[tasks.ios-release]
+description = "Build the iPhone app for the App Store and upload it to App Store Connect (Mac only; Xcode signed in to the paid team)"
+run = "bash scripts/ios-release.sh"
+
 [tasks.android-release]
 description = "Build the Android app as a signed release bundle (build/DinnerDecisions-release.aab) for Google Play; needs the upload key"
 run = "bash scripts/android-release.sh"
