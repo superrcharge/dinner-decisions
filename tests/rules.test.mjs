@@ -377,3 +377,191 @@ test("one family's member cannot touch another family", async () => {
   await assertFails(deleteDoc(doc(eve, "invites", CODE)));
   await assertFails(rotate(eve, HID, CODE, "QRSTUVWXYZ"));
 });
+
+/* ---------------- Dinner Decisions Plus ---------------- */
+
+const PLAN = ["households", HID, "billing", "plan"];
+// A family's stores, one per chain. A Walmart store keeps its name and
+// address; a Kroger-family store (Harris Teeter here, "hart") is kept as its
+// id alone.
+const WALMART = ["households", HID, "stores", "walmart"];
+const HART = ["households", HID, "stores", "hart"];
+const STORE = { provider: "walmart", storeId: "1234", name: "Walmart Supercenter", address: "1550 Skibo Rd, Fayetteville, NC", zip: "28303", updatedAt: NOW };
+const KSTORE = { provider: "kroger", storeId: "09700025", updatedAt: NOW };
+const LINK = ["households", HID, "links", "hart"];
+const TOKENS = ["households", HID, "private", "store-hart"];
+const MATCH = { itemId: "10450114", name: "Great Value Whole Milk, 1 Gallon", price: 3.12, image: "https://i5.walmartimages.com/asr/milk.jpeg", updatedAt: NOW };
+
+async function seedPlan(status = "beta") {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), ...PLAN), { status, since: NOW });
+  });
+}
+
+test("no phone can give its family Plus, or change it", async () => {
+  await startBatch(as("mom"), "mom");
+  const mom = as("mom");
+  await assertFails(setDoc(doc(mom, ...PLAN), { status: "beta", since: NOW }));
+  await seedPlan();
+  await assertSucceeds(getDoc(doc(mom, ...PLAN)));
+  await assertFails(updateDoc(doc(mom, ...PLAN), { status: "active" }));
+  await assertFails(setDoc(doc(mom, "households", HID, "billing", "other"), { status: "active" }));
+  // Only on the way out with the family.
+  await assertFails(deleteDoc(doc(mom, ...PLAN)));
+});
+
+test("a stranger or another family cannot see or touch a family's Plus, stores or remembered products", async () => {
+  await startBatch(as("mom"), "mom");
+  await startBatch(as("bob"), "bob", HID2, CODE2);
+  await seedPlan();
+  await assertSucceeds(setDoc(doc(as("mom"), ...WALMART), STORE));
+  await assertSucceeds(setDoc(doc(as("mom"), ...HART), KSTORE));
+  await assertSucceeds(setDoc(doc(as("mom"), "households", HID, "matches", "whole-milk"), MATCH));
+  for (const db of [as("eve"), as("bob"), anon()]) {
+    await assertFails(getDoc(doc(db, ...PLAN)));
+    await assertFails(getDoc(doc(db, ...WALMART)));
+    await assertFails(getDoc(doc(db, ...HART)));
+    await assertFails(getDocs(collection(db, "households", HID, "stores")));
+    await assertFails(getDocs(collection(db, "households", HID, "matches")));
+    await assertFails(setDoc(doc(db, ...WALMART), STORE));
+    await assertFails(setDoc(doc(db, ...HART), KSTORE));
+    await assertFails(setDoc(doc(db, "households", HID, "stores", "kroger"), KSTORE));
+    await assertFails(deleteDoc(doc(db, ...HART)));
+    await assertFails(setDoc(doc(db, "households", HID, "matches", "eggs"), MATCH));
+    await assertFails(deleteDoc(doc(db, "households", HID, "matches", "whole-milk")));
+  }
+});
+
+async function seedLink() {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, ...LINK), { linked: true, since: NOW });
+    await setDoc(doc(db, ...TOKENS), { box: "v1.aaaa.bbbb.cccc", rev: 1, linkedAt: NOW, linkedBy: "mom" });
+    await setDoc(doc(db, "storeSignin", "state-abc"), { hid: HID, chain: "hart", uid: "mom", verifier: "secret-proof", expiresAt: 1 });
+    await setDoc(doc(db, "config", "krogerUsage"), { day: "2026-11-16", products: 12 });
+  });
+}
+
+test("nobody, not even the family, can read or write a family's store tokens or a sign-in in progress", async () => {
+  await startBatch(as("mom"), "mom");
+  await startBatch(as("bob"), "bob", HID2, CODE2);
+  await seedLink();
+  for (const db of [as("mom"), as("bob"), as("eve"), anon()]) {
+    await assertFails(getDoc(doc(db, ...TOKENS)));
+    await assertFails(setDoc(doc(db, ...TOKENS), { box: "mine", rev: 1 }));
+    await assertFails(setDoc(doc(db, "households", HID, "private", "store-kroger"), { box: "mine", rev: 1 }));
+    await assertFails(updateDoc(doc(db, ...TOKENS), { box: "mine" }));
+    await assertFails(deleteDoc(doc(db, ...TOKENS)));
+    await assertFails(getDocs(collection(db, "households", HID, "private")));
+    await assertFails(getDoc(doc(db, "storeSignin", "state-abc")));
+    await assertFails(getDocs(collection(db, "storeSignin")));
+    await assertFails(setDoc(doc(db, "storeSignin", "state-xyz"), { hid: HID, chain: "hart", uid: "eve", verifier: "v", expiresAt: 9999999999999 }));
+    await assertFails(deleteDoc(doc(db, "storeSignin", "state-abc")));
+    await assertFails(getDoc(doc(db, "config", "krogerUsage")));
+    await assertFails(setDoc(doc(db, "config", "krogerUsage"), { day: "2026-11-16", products: 0 }));
+  }
+});
+
+test("no phone can say its family is signed in to a store account; only its own family can see which ones it is", async () => {
+  await startBatch(as("mom"), "mom");
+  await startBatch(as("bob"), "bob", HID2, CODE2);
+  const mom = as("mom");
+  // Before any sign-in, and after one: never from a phone, for any chain.
+  await assertFails(setDoc(doc(mom, ...LINK), { linked: true, since: NOW }));
+  await assertFails(setDoc(doc(mom, "households", HID, "links", "kroger"), { linked: true, since: NOW }));
+  await seedLink();
+  await assertFails(setDoc(doc(mom, ...LINK), { linked: true, since: NOW }));
+  await assertFails(updateDoc(doc(mom, ...LINK), { linked: false }));
+  // Disconnecting is the server's; a phone may delete this only with the family.
+  await assertFails(deleteDoc(doc(mom, ...LINK)));
+  for (const db of [as("eve"), as("bob"), anon()]) {
+    await assertFails(getDoc(doc(db, ...LINK)));
+    await assertFails(getDocs(collection(db, "households", HID, "links")));
+    await assertFails(setDoc(doc(db, ...LINK), { linked: true, since: NOW }));
+    await assertFails(deleteDoc(doc(db, ...LINK)));
+  }
+  await assertSucceeds(getDoc(doc(mom, ...LINK)));
+  await assertSucceeds(getDocs(collection(mom, "households", HID, "links")));
+});
+
+test("each store is checked field by field, and a Kroger-family store is kept as its id alone", async () => {
+  await startBatch(as("mom"), "mom");
+  const mom = as("mom");
+  const walmart = doc(mom, ...WALMART);
+  const hart = doc(mom, ...HART);
+  // Walmart: as before.
+  await assertFails(setDoc(walmart, { ...STORE, storeId: "12a4" }));
+  await assertFails(setDoc(walmart, { ...STORE, storeId: 1234 }));
+  await assertFails(setDoc(walmart, { ...STORE, name: "" }));
+  await assertFails(setDoc(walmart, { ...STORE, name: "x".repeat(81) }));
+  await assertFails(setDoc(walmart, { ...STORE, extra: "padding" }));
+  // Kroger family: no ZIP code, name or address may be written beside the id.
+  await assertFails(setDoc(hart, { ...KSTORE, zip: "28303" }));
+  await assertFails(setDoc(hart, { ...KSTORE, name: "Harris Teeter - Highland Centre" }));
+  await assertFails(setDoc(hart, { ...KSTORE, address: "2800 Raeford Rd" }));
+  await assertFails(setDoc(hart, { ...KSTORE, storeId: "0970002" }));
+  await assertFails(setDoc(hart, { ...KSTORE, storeId: "09700025x" }));
+  await assertFails(setDoc(hart, { ...KSTORE, storeId: "0970-025" }));
+  await assertFails(setDoc(hart, { ...KSTORE, storeId: 9700025 }));
+  await assertFails(setDoc(hart, { ...KSTORE, extra: "padding" }));
+  await assertFails(setDoc(hart, { ...KSTORE, updatedAt: "x".repeat(41) }));
+  // A provider that does not exist, or none.
+  await assertFails(setDoc(hart, { ...KSTORE, provider: "someone-else" }));
+  await assertFails(setDoc(hart, { storeId: "09700025", updatedAt: NOW }));
+  // Each kind only in its own place: no Walmart store filed under a Kroger
+  // chain (where it could keep an address), and no Kroger store under Walmart.
+  await assertFails(setDoc(hart, STORE));
+  await assertFails(setDoc(walmart, KSTORE));
+  await assertFails(setDoc(hart, { ...STORE, provider: "kroger" }));
+  await assertFails(setDoc(walmart, { ...KSTORE, provider: "walmart" }));
+  // The name a store is filed under is short and plain.
+  await assertFails(setDoc(doc(mom, "households", HID, "stores", "Harris Teeter"), KSTORE));
+  await assertFails(setDoc(doc(mom, "households", HID, "stores", "x".repeat(21)), KSTORE));
+  // The places these were kept before are gone.
+  await assertFails(setDoc(doc(mom, "households", HID, "store", "walmart"), STORE));
+  await assertFails(setDoc(doc(mom, "households", HID, "store", "choice"), KSTORE));
+
+  // Several at once: a family may have a store at each chain.
+  await assertSucceeds(setDoc(walmart, STORE));
+  await assertSucceeds(setDoc(hart, KSTORE));
+  await assertSucceeds(setDoc(doc(mom, "households", HID, "stores", "kroger"), { ...KSTORE, storeId: "01400413" }));
+  await assertSucceeds(setDoc(doc(mom, "households", HID, "stores", "food4less"), { ...KSTORE, storeId: "70400379" }));
+  await assertSucceeds(getDoc(hart));
+  await assertSucceeds(getDocs(collection(mom, "households", HID, "stores")));
+  await assertSucceeds(setDoc(hart, { ...KSTORE, storeId: "09700393" }));
+  await assertSucceeds(deleteDoc(hart));
+  await assertSucceeds(deleteDoc(walmart));
+});
+
+test("a remembered product is checked, and its photo can only come from Walmart over https", async () => {
+  await startBatch(as("mom"), "mom");
+  const db = as("mom");
+  const ref = doc(db, "households", HID, "matches", "whole-milk");
+  await assertSucceeds(setDoc(ref, MATCH));
+  await assertSucceeds(setDoc(ref, { ...MATCH, price: null, image: "" }));
+  await assertFails(setDoc(ref, { ...MATCH, image: "http://i5.walmartimages.com/a.jpg" }));
+  await assertFails(setDoc(ref, { ...MATCH, image: "https://evil.example.com/a.jpg" }));
+  await assertFails(setDoc(ref, { ...MATCH, image: "https://walmartimages.com.evil.net/a.jpg" }));
+  await assertFails(setDoc(ref, { ...MATCH, image: 'https://i5.walmartimages.com/"onerror="x' }));
+  await assertFails(setDoc(ref, { ...MATCH, itemId: "abc" }));
+  await assertFails(setDoc(ref, { ...MATCH, price: "3.12" }));
+  await assertFails(setDoc(ref, { ...MATCH, name: "" }));
+  await assertFails(setDoc(ref, { ...MATCH, extra: 1 }));
+  await assertFails(setDoc(doc(db, "households", HID, "matches", "Whole Milk"), MATCH));
+  await assertSucceeds(deleteDoc(ref));
+});
+
+test("deleting the family takes its Plus record and its store sign-in with it", async () => {
+  await startBatch(as("mom"), "mom");
+  await seedPlan();
+  await seedLink();
+  const mom = as("mom");
+  const b = writeBatch(mom);
+  b.delete(doc(mom, "invites", CODE));
+  b.delete(doc(mom, "households", HID, "private", "join"));
+  b.delete(doc(mom, ...PLAN));
+  b.delete(doc(mom, ...LINK));
+  b.delete(doc(mom, "households", HID));
+  b.delete(doc(mom, "households", HID, "members", "mom"));
+  await assertSucceeds(b.commit());
+});

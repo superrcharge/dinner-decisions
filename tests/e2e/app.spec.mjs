@@ -6,7 +6,7 @@
 // side.
 
 import { test, expect } from "@playwright/test";
-import { phone, startFamily, joinWith, pick, noErrors } from "./helpers.mjs";
+import { phone, startFamily, joinWith, addMe, pick, seed, noErrors } from "./helpers.mjs";
 
 const IPHONE_UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148";
 
@@ -293,4 +293,62 @@ test("in the iPhone app, Apple is asked for an age range only where the law requ
   await expect.poll(() => calls(gated, "ageAsk")).toEqual([{ ageGates: [13, 16, 18] }]);
   await expect(gated.locator("#dialog")).toHaveCount(0);
   noErrors(free, gated);
+});
+
+test("Easy Mode is on the website only: inside the app, a family that has it sees no trace of it", async ({ browser }) => {
+  const app = await appPhone(browser);
+  const { code } = await startFamily(app, "The Riveras", "Ana");
+  await app.click("#starterBtn");
+  await expect(app.locator(".tile")).toHaveCount(16);
+  await pick(app, "Chili");
+  await app.click("#tab-shop");
+  await app.click('[data-plan="chili"]');
+  await app.click("#tab-manage");
+  await app.click('[data-addingr="chili"]');
+  await app.fill("#ingInput-chili", "Ground beef");
+  await app.click('[data-addingrgo="chili"]');
+  // Before the family has Easy Mode the app does not offer it either.
+  await expect(app.locator("#plusHead")).toBeHidden();
+  await expect(app.locator("#plusJoin")).toHaveCount(0);
+
+  // The family turns Easy Mode on from the website (written here as the
+  // server does). A second phone, on the website, sees all of it.
+  const hid = await app.evaluate(() => localStorage.getItem("dinner.householdId"));
+  await seed(`households/${hid}/billing/plan`, { status: "beta", since: "2026-12-05T00:00:00.000Z" });
+  const web = await phone(browser);
+  await joinWith(web, code);
+  await addMe(web, "Ben");
+  await web.click("#managerBtn");
+  await web.fill("#managePin", "chef");
+  await web.click("#managePinGo");
+  await web.click("#tab-manage");
+  await expect(web.locator("#plusHead")).toBeVisible();
+  await expect(web.locator("#plusBox .row-name").first()).toHaveText(/Easy Mode\s*on/);
+  await web.click("#tab-shop");
+  await expect(web.locator("#storeBuy")).toBeVisible();
+  await web.click("#whoBtn");
+  await expect(web.locator("#whoMenu [data-accounts]")).toHaveText("Connect Store Accounts");
+
+  // The app, opened afresh with the same family: its server functions need a
+  // pass the store apps cannot get yet, so none of it shows. Print, Share and
+  // the rest of Manage are as they were.
+  await app.reload();
+  await expect(app.locator("#whoName")).toHaveText("Ana");
+  await app.click("#tab-manage");
+  await expect(app.locator("#manageCodeShow")).toBeVisible();
+  await expect(app.locator("#plusHead")).toBeHidden();
+  await expect(app.locator("#plusBox")).toBeHidden();
+  await app.click("#tab-shop");
+  await expect(app.locator("#printBuy")).toBeVisible();
+  await expect(app.locator("#shareBuy")).toBeVisible();
+  await expect(app.locator("#storeBuy")).toHaveCount(0);
+  await app.click("#whoBtn");
+  await expect(app.locator("#whoMenu")).toContainText("Delete My Data");
+  await expect(app.locator("#whoMenu [data-accounts]")).toHaveCount(0);
+  // Nor does the link back from a store's sign-in page open anything here.
+  await app.goto("/index.html?emu=1#accounts");
+  await app.reload();
+  await expect(app.locator("#whoName")).toHaveText("Ana");
+  await expect(app.locator("#dialog")).toHaveCount(0);
+  noErrors(app, web);
 });

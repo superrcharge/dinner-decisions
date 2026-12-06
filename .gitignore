@@ -5,6 +5,7 @@ node_modules/
 test-results/
 playwright-report/
 dist/
+functions/.secret.local
 www/
 assets/
 build/

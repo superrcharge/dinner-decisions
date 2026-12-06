@@ -5,7 +5,7 @@
 //
 // The differences from the website, all made here so index.html itself
 // stays the same page everywhere:
-//   - the three Firebase scripts the page loads from gstatic.com are copied
+//   - the Firebase scripts the page loads from gstatic.com are copied
 //     in from npm (same version), so they work offline; Auth's copy has its
 //     popup sign-in helper removed (below);
 //   - Capacitor's runtime is added, which is how the page learns it is
@@ -17,7 +17,7 @@ import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 
 const OUT = "www";
-const FIREBASE = ["app", "auth", "firestore", "app-check"];
+const FIREBASE = ["app", "auth", "firestore", "app-check", "functions"];
 
 if (!existsSync("index.html")) throw new Error("run from the repo root");
 execFileSync(process.execPath, ["scripts/build-site.mjs"], { stdio: "inherit" });

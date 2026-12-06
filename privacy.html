@@ -360,6 +360,49 @@
     <p>Please do not type anything sensitive into the app, such as health details, addresses or account numbers.
     Meal names, ingredients and suggestions are visible to everyone in your family.</p>
 
+    <h3>For families using Dinner Decisions: Easy Mode</h3>
+    <p>Easy Mode sends your shopping list to the grocery store your family picks, and is in a free beta.
+    For a family that turns it on, we also store:</p>
+    <dl class="data">
+      <div>
+        <dt>That the family has Easy Mode</dt>
+        <dd>Whether the family is in the beta, and since when.</dd>
+      </div>
+      <div>
+        <dt>Your stores</dt>
+        <dd>The store your family picked at each grocery chain it connects.
+        For Kroger, Harris Teeter and Food 4 Less stores we keep only the store's number; the ZIP code you type to find it is used for that search and is not kept.
+        For a Walmart store we keep its store number, name and address and the ZIP code typed to find it.</dd>
+      </div>
+      <div>
+        <dt>Your sign-ins to your store accounts</dt>
+        <dd>Sending a list to a Kroger, Harris Teeter or Food 4 Less store needs you to sign in to your own account with that store, on the store's own page.
+        We never see or store your password for the store.
+        The store gives our server a token, which lets it add items to your cart and nothing else: it cannot see your orders, your payment details or your profile.
+        We keep each account's token locked with a key held apart from our database, where no phone can read it, and we delete it when you disconnect that account in Store Accounts, leave Easy Mode or delete the family.</dd>
+      </div>
+      <div>
+        <dt>Chosen products</dt>
+        <dd>For Kroger, Harris Teeter and Food 4 Less stores, nothing: the products you pick are not kept, and each week's list is matched afresh.
+        For a Walmart store, the product your family went with for each item on your list (its product number, name, price and a link to its photo), so next week's list can pick it again.</dd>
+      </div>
+      <div>
+        <dt>A daily count of store lookups</dt>
+        <dd>How many times the family looked things up at a store or sent it a list that day, kept by our server to stop overuse. It holds nothing else and is replaced each day.</dd>
+      </div>
+    </dl>
+    <p>Easy Mode does not ask for an email address or any payment details.</p>
+    <!-- LAWYER (Kroger family of stores): the sign-in is OAuth with the cart
+         scope only (cart.basic:write); the stored token is a refresh token,
+         encrypted, readable only by our server. Kroger's developer terms
+         forbid keeping a shopper's searches, cart contents or location, which
+         is why nothing is kept for those stores beyond the store number.
+         Confirm the wording above matches that. -->
+
+    <!-- LAUNCH: describe only the stores that are switched on at launch
+         (STORE_PROVIDERS). If Walmart is still off, remove the Walmart
+         sentences here and under "Who it goes to" until it is turned on. -->
+
     <!-- PAID TIER: add "What we store for paid plans" here.
          Likely: an email address for receipts and sign-in to the paid plan,
          subscription status, and the payment record held by Stripe (Stripe
@@ -391,7 +434,7 @@
     <ul>
       <li>No accounts, email addresses, phone numbers or passwords.</li>
       <li>No advertising, and no advertising or analytics tools of any kind.</li>
-      <li>No location, contacts, photos, camera or microphone.</li>
+      <li>No location from your phone, and no contacts, photos, camera or microphone. Easy Mode asks for a ZIP code, which you type, only to find nearby stores.</li>
       <li>No payment details. The app is free.</li>
       <li>No cookies used for tracking or advertising.</li>
     </ul>
@@ -413,6 +456,7 @@
     <p>We use what is stored only to run Dinner Decisions:</p>
     <ul>
       <li>to show your family's meals, votes, plan and shopping list to the phones in your family, and keep them in step with each other;</li>
+      <li>for families using Easy Mode, to find nearby stores and match the shopping list to their products;</li>
       <li>to keep everyone outside your family out;</li>
       <li>to keep the service working and secure, and to fix problems;</li>
       <li>to answer you when you email us.</li>
@@ -428,16 +472,36 @@
         <dd><strong>Cloud Firestore</strong> stores the family data listed above.
         <strong>Firebase Authentication</strong> creates and checks the anonymous device id.
         <strong>Firebase Hosting</strong> delivers the app's pages to your browser.
+        <strong>Cloud Functions</strong> runs our server for Easy Mode.
         Google also delivers the fonts the app uses.
         Google's own handling of this data is described in the <a href="https://firebase.google.com/support/privacy">Firebase privacy and security page</a>.</dd>
       </div>
     </dl>
+    <p>When a family uses <strong>Easy Mode</strong>, its lists also go to the store it chose, and only when someone in the family taps to send them:</p>
+    <dl class="data">
+      <div>
+        <dt>The Kroger Co. (Kroger, Harris Teeter and Food 4 Less stores)</dt>
+        <dd>To find stores and products, our server sends Kroger the ZIP code you typed, the store you picked and the items on your list, such as "onion" or "tortillas".
+        It sends nothing about your family, its members or your phone.
+        To sign in, your browser opens the store's own sign-in page; you sign in with the store, not with us.
+        When you tap the button that adds your list to your cart, our server sends that store the products you chose, for the account you signed in to.
+        From there you are on the store's site, and <a href="https://www.kroger.com/i/privacy-policy">Kroger's own privacy policy</a> applies.
+        We do not earn a commission on these orders.
+        Dinner Decisions is not affiliated with, sponsored by or endorsed by Kroger or its stores.</dd>
+      </div>
+      <div>
+        <dt>Walmart</dt>
+        <dd>To find stores and products, our server sends Walmart the ZIP code you typed and the items on your list, such as "onion" or "tortillas".
+        It sends nothing about your family, its members or your phone.
+        When you tap <strong>Open Walmart Cart</strong>, your browser opens Walmart's website with the chosen products; from there you are on Walmart's site, and <a href="https://corporate.walmart.com/privacy-security">Walmart's own privacy policy</a> applies.
+        We do not earn a commission on these orders today.</dd>
+      </div>
+    </dl>
     <!-- PAID TIER: add the payment processor (Stripe, as merchant of record
-         under Stripe Managed Payments) and the grocery partners here. Sending
-         a shopping list to Instacart or Walmart happens only when the user
-         taps that button; say exactly what is sent (the list items, nothing
-         about the family or its members), that the partner's own privacy
-         policy then applies, and that we may earn a commission. -->
+         under Stripe Managed Payments) here. The stores a list can go to
+         (Kroger, Harris Teeter, Food 4 Less and Walmart) are already listed
+         just above, with exactly what is sent to each; keep that list to the
+         stores actually offered, and say there if one ever pays a commission. -->
     <p>We may also disclose information if the law requires it, such as a valid court order; if it is needed to protect someone's safety; or to a company that takes over Dinner Decisions, which would have to keep the promises in this policy.</p>
     <p>No other company is allowed to collect information about your activity on Dinner Decisions to follow you across other websites or apps.</p>
 

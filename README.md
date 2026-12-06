@@ -87,6 +87,144 @@ On iPhone and iPad it opens the share sheet with that list as a PDF instead, bec
 
 **Not built: ticking things off as you shop.** Deliberately left out for now rather than overlooked. It needs somewhere to keep per-week checked state that every phone can see, which means new Firestore documents and a rules change - worth doing only once the list has been shopped with a few times and it is clear what is actually wanted.
 
+## Dinner Decisions: Easy Mode (beta)
+
+Easy Mode sends the week's **To buy** list straight into the family's grocery store cart, for pickup or delivery.
+It is in a free beta for the families already using the app, with a limited number of spots.
+In the code and the database it is still called `plus` (`billing/plan`, `joinPlusBeta`, `plus.spec.mjs`); Easy Mode is only the name families see.
+
+It is on the website only; the store apps do not show it yet ([Store apps](#store-apps-android-and-iphone)).
+
+**Turning it on** - in **Manage**, under **Dinner Decisions: Easy Mode**, tap **Try Easy Mode**.
+The server decides whether there is a spot and records it; a phone cannot give itself Easy Mode.
+**Leave Easy Mode** gives the spot back, disconnects the family's store accounts, and keeps the stores it picked in case it returns.
+
+**Connecting stores, once** - **Store Accounts** lists every store on offer (Kroger, Harris Teeter, Food 4 Less), each with a **+** to connect it, and a family connects each one it shops at.
+The list is the same for every family: it comes from the server's list of chains, not from anything a phone has saved.
+It is in the name drop-down (**Connect Store Accounts**) and in Manage, on phones with Manage unlocked.
+Manage works here as it does everywhere else (Mike's call, Nov 26, 2026): the Manage code keeps these screens off the other phones in the house, and the server lets any phone in the family use the family's store accounts.
+Connecting is two steps: type a ZIP code and pick the store, then sign in on the store's own page.
+Several stores can be connected at the same time, each with its own **Change Store** and **Disconnect**.
+
+**Sending the list** - a cart button joins Print and Share beside **To buy**, and never asks for a sign-in.
+With one store connected it goes straight to that store; with several it asks which.
+Each item on the list is matched to a product there, with its photo and price; **Change** offers other matches or leaves the item off the cart, and anything the store has nothing for is listed to add by hand.
+**Add to Harris Teeter Cart** (or whichever store) adds one of each chosen product, and **Open Harris Teeter Cart** opens the cart on that chain's own site.
+With nothing connected yet, the cart button opens Store Accounts.
+Where no store can be reached near a ZIP code, the pop-up says so and offers Share and Print instead.
+
+### Stores
+
+A store comes from a **provider** on the server.
+Each provider answers the same three questions (which stores are near a ZIP code, which products match a list item there, and how the list reaches the cart) and keeps its own rules, so adding a retailer is a new provider in `functions/` and the page's pop-ups do not change.
+`STORE_PROVIDERS` says which are switched on.
+
+| Provider | Stores | How the list reaches the cart | Remembers chosen products | On |
+|---|---|---|---|---|
+| `kroger` | from the Kroger family: Kroger, Harris Teeter and Food 4 Less (one list, below) | the family signs in to its store account once, and the server adds the products to that cart | no | yes |
+| `walmart` | Walmart | a cart link opens on walmart.com with the products in it; no sign-in | yes | no, until Walmart's product search works |
+
+Prices are only ever shown for the one store a list is being sent to, never side by side across retailers.
+
+### The Kroger family of stores
+
+One Kroger developer app ("Dinner Decisions", Production) covers every chain Kroger owns.
+
+**Which chains are offered** is one list, `CHAINS_OFFERED` at the top of `functions/kroger.js`, one line per chain:
+
+| Chain | Kroger's code | Filed under | About |
+|---|---|---|---|
+| Kroger | `KROGER` | `kroger` | about 1,275 stores across 15 states |
+| Harris Teeter | `HART` | `hart` | about 272 stores across 7 states and DC |
+| Food 4 Less | `FOOD4LESS` | `food4less` | 99 stores in California, Illinois and Indiana |
+
+That is Mike's list of Nov 25, 2026: the chains found in more than one state (store counts measured that day).
+The rest of the family (Ralphs, King Soopers, Fry's, Fred Meyer, QFC, Smith's, Dillons, Mariano's, Pick 'n Save, Metro Market, Pay Less, City Market, Baker's, Gerbes, Jay C, Foods Co, Ruler Foods) is left out.
+Adding or removing a chain is adding or removing its line; nothing else changes.
+The server enforces the list everywhere: a chain that is not on it never appears in Store Accounts, and its stores cannot be connected, matched against or sent to even if a phone names one.
+A store must also be filed under its own chain, so a list can never go to the wrong account's cart.
+A family with only left-out chains nearby gets the same "can't send a list to a store near you yet" message as anywhere else, with Share and Print.
+
+Carrying a chain's code is not enough to be a store.
+Kroger files its fuel centers ("Kroger Fuel - Harpers Point Fuel") and its delivery warehouses ("Kroger - - Atlanta Shed") under `KROGER` too, so a location is offered only when it has departments beyond a gas station's.
+A chain must also have a website of its own and take pickup or delivery orders.
+
+**Signing in** - in Store Accounts, **Sign In to Harris Teeter** prepares a link to the store's own sign-in page, where the shopper signs in and allows Dinner Decisions to add to their cart; that is all it asks for (`cart.basic:write`), never the shopper's profile.
+The page says Kroger for every chain, which the app says beside the button.
+The store sends the shopper back to `https://dinnerdecisions.app/store/kroger/callback`, which Firebase Hosting hands to the `storeCallback` function.
+It finds the family and the account from a one-time code made when the sign-in started, good for ten minutes, so it works even when an iPhone home-screen app opens the sign-in in Safari.
+The page it shows links back to the app at `#accounts`, which opens Store Accounts with the store now connected; a phone that stayed on the app moves there by itself.
+
+**What is kept, and what is not** - Kroger's developer rules (Acceptable Use and Terms on developer.kroger.com) shape this, and the tests check it:
+
+- Names, prices and photos are shown exactly as Kroger returns them: names in full, photos uncropped. Something sold by weight shows its price for the size Kroger gives ("$7.99 / 1 lb"), because the store prices the pack at checkout.
+- Nothing Kroger returns is stored or cached. A family's store is kept as its id alone (no ZIP code, name or address), and the server asks Kroger for its name each time it is shown.
+- Chosen products are not remembered; every week's list is searched afresh.
+- Nothing is added to a cart except on a tap of the button that names the cart.
+- Chain names always appear as plain text. Their logos are behind one switch (see below).
+- Each pop-up says Dinner Decisions is not affiliated with the store.
+
+**Logos** - Store Accounts can show each chain's logo at the left of its row, and the "which store" list beside each store.
+The files are in `icons/stores/`, exactly as Kroger publishes them on its Branding Guidelines page for developers, and are shown whole and unaltered on white.
+Kroger allows these logos in an add-to-cart experience only while it does not make money, directly or indirectly; a paid app has to ask for a partnership first.
+So they are behind one setting on the server, `STORE_LOGOS`, kept in `functions/.env`:
+
+| Value | Who sees logos |
+|---|---|
+| `off` (the default when unset) | nobody |
+| `on` | families in the free beta only; a family that pays sees store names without logos |
+| `approved` | every family; only once Kroger has agreed in writing to logos in a paid plan |
+
+Mike turned them **on for the free beta** on Dec 5, 2026.
+Because `on` already leaves paying families out, nothing has to be remembered or switched when Easy Mode starts taking payment.
+With it off the rows are the same without the logo box.
+
+**The shopper's tokens** - a sign-in ends with a refresh token, which is what lets the server add to the cart later.
+Each account's is kept in `households/<hid>/private/store-<chain>`, which no phone can read, and is encrypted there with a key that lives only in Secret Manager (`functions/tokenbox.js`), so a copy of the database holds nothing usable; the nightly backup is such a copy.
+A refresh token works once and lasts six months, so the server replaces it at each use, one refresh at a time per account.
+Disconnecting the account, leaving Easy Mode or deleting the family deletes it.
+
+**Limits** - Kroger allows the whole app 10,000 product calls, 1,600 store calls and 5,000 cart calls a day, shared by every family.
+A 20-item list is about 20 product calls, so that is roughly 400 lists a day.
+Each family is capped per day (300 product searches, 120 store lookups, 20 lists sent, 15 sign-ins started), and the app stops a little short of Kroger's own limits with a plain "try again tomorrow" (`config/krogerUsage`).
+
+### Server functions
+
+Every lookup needs keys the page must not hold, so they all run in Cloud Functions (`functions/`), never on the phone:
+
+| Function | Does |
+|---|---|
+| `joinPlusBeta`, `leavePlusBeta` | takes or gives back a beta spot; writes `billing/plan` |
+| `storeAccounts` | the stores on offer, the family's store at each by name, and which are signed in |
+| `storeFind` | ZIP code to nearby stores, of one chain or of every provider that is on |
+| `storeMatch` | the list's items to products at one of the family's stores |
+| `storeSignIn` | starts a sign-in for one store account and returns the link to the store's own sign-in page |
+| `storeCallback` | where the store sends the shopper back; records the sign-in (a plain web address, not a callable) |
+| `storeSend` | adds the chosen products to the cart of one connected account |
+| `storeSignOut` | disconnects one account: deletes its tokens |
+| `familyDeleted` | when a family is deleted, gives its spot back and removes its server-only records, store tokens included |
+
+Each callable checks that the calling phone is a member of the family it names and that the family has Easy Mode, and requires the App Check pass.
+`storeCallback` is reached by a browser coming back from the store, so it trusts only the one-time code from `storeSignIn`.
+
+Secrets are in Secret Manager: `KROGER_CLIENT_ID`, `KROGER_CLIENT_SECRET`, `KROGER_TOKEN_KEY` (32 random bytes in base64, which locks the store tokens), and for Walmart `WALMART_CONSUMER_ID` and `WALMART_PRIVATE_KEY` (the key version is `WALMART_KEY_VERSION`, default 1).
+All five must exist for a deploy, whichever providers are on.
+The beta's size is `config/plusBeta` (`cap`, default 10, and the families in it), which only the server and `admin/plus.mjs` can change.
+
+```bash
+mise run functions-test     # parsing, signing, sign-in and the token lock, no network
+mise run functions-deploy   # publish the functions (Blaze, secrets set first)
+```
+
+**Launching the beta** (in this order, only with Mike's go):
+
+1. On the Kroger developer app, add the redirect address `https://dinnerdecisions.app/store/kroger/callback`, and fill in the homepage, Terms and Privacy links shown on Kroger's consent screen.
+2. Put the secrets into Secret Manager, run by Mike himself so no key passes through a chat: `npx firebase functions:secrets:set KROGER_CLIENT_ID`, `... KROGER_CLIENT_SECRET`, `... KROGER_TOKEN_KEY` (a fresh `openssl rand -base64 32`), `... WALMART_CONSUMER_ID` and `... WALMART_PRIVATE_KEY --data-file <path to private_key.pem>`.
+3. `mise run rules-deploy`, then `mise run functions-deploy`.
+4. Set the effective date on `terms.html` and `privacy.html` (they describe Easy Mode and what goes to each store), and `currentPolicy()` in `index.html` to the same date, so every family sees the "updated" line.
+5. `mise run site-deploy` from this branch (it contains the legal pages from `main`, and the Hosting route to `storeCallback`, which needs the function deployed first), then push it to `main` so GitHub matches.
+6. `mise run live-check`, and one real list sent to a real store cart on a phone.
+
 ## Installing it on a phone
 
 Safari: share menu → *Add to Home Screen*. Chrome: ⋮ → *Add to Home screen*.
@@ -102,9 +240,10 @@ The version check deliberately asks for the same copy a reload would get, rather
 The same page also ships as an app for Google Play and the App Store, wrapped with [Capacitor](https://capacitorjs.com/) (`android/`, `ios/`, `capacitor.config.json`, app id `app.dinnerdecisions`).
 Nothing is in either store yet; [store/](store/README.md) has the listing, privacy and rating drafts and what is left before submitting.
 
-- **Bundled, not loaded.** `scripts/build-app.mjs` builds `www/` from exactly what the website serves (`dist/`), with the three Firebase scripts copied in from npm (`firebase-web-compat`, the same version as gstatic) and Capacitor's runtime added. The app opens with no signal, and both stores want an app that is more than the website in a frame.
+- **Bundled, not loaded.** `scripts/build-app.mjs` builds `www/` from exactly what the website serves (`dist/`), with the Firebase scripts copied in from npm (`firebase-web-compat`, the same version as gstatic) and Capacitor's runtime added. The app opens with no signal, and both stores want an app that is more than the website in a frame.
 - **One page.** `index.html` feature-detects the native layer (`isNativeApp()`); on the website none of it shows. Inside the app, invite links point at dinnerdecisions.app, because the app's own address (`https://localhost` on Android, `capacitor://localhost` on iPhone) means nothing to another phone.
 - **Native share, print, haptics, links.** Share opens the phone's share sheet (`@capacitor/share`); Print opens Android's print screen (`android/.../PrintPlugin.java`, the app's own small plugin) or, on iPhone, shares the list as a PDF; a vote gives a light haptic tap; invite links open the app ([store/app-links.md](store/app-links.md)). Android's WebView sends no `visibilitychange` when the app is switched away and back, so the apps use Capacitor's `resume` event.
+- **Easy Mode is on the website only.** Its server functions require the App Check pass, which the apps cannot get until they have native App Check ([App Check](#app-check)), and a store sign-in comes back to a web address. So inside the apps the page shows none of it (`easyModeHere()`): no Easy Mode section in Manage, no cart button, no Store Accounts. A family that turned it on from the website keeps using it there.
 - **Age signals.** For the state app-store laws the apps ask Google Play or Apple for the store's age signal and hold only if a parent has declined; see [store/content-rating.md](store/content-rating.md#age-assurance-laws-before-public-release).
 - **Sign-in.** The app's copy of Firebase Auth has its popup sign-in helper removed (it loads a Google iframe that stalls sign-in inside iPhone apps); the website keeps the stock file.
 - **Vote reminders.** Inside the app only, the name menu has *Vote reminders*: one repeating local notification on Sundays at 9 AM, scheduled on the phone, off until turned on. Leaving the family or *Delete My Data* turns it off.
@@ -199,14 +338,14 @@ Project **`dinner-decisions-6af97`**.
   <img src="./diagrams/firebase-light.svg" alt="Firebase: Anonymous Auth issues a token to the security rules, which gate every read and write into Cloud Firestore. Everything nests under a households collection whose ids cannot be listed, beside a top-level invites collection that maps a code to its household and cannot be listed either. Inside one household sit five data collections - meals, suggestions, people, votes and weeks - plus two gate collections drawn in the rules' own colour: members, one document per admitted device, and private/join, holding the invite code that only members may read." width="100%">
 </picture>
 
-Two products are switched on and the rest are deliberately off:
+Four products are switched on and the rest are deliberately off:
 
 | Product | State | Why |
 |---|---|---|
 | Cloud Firestore | on | the shared data, with realtime listeners |
 | Anonymous Authentication | on | gives every visitor an identity without an account |
 | Firebase Hosting | on | serves the app at dinnerdecisions.app |
-| Cloud Functions | **off** | there is no server-side logic |
+| Cloud Functions | on | Easy Mode: the beta sign-up, the store lookups, and the store sign-in and cart |
 
 **Anonymous auth** means nobody signs up and nobody has a password. On first load the SDK silently mints an identity for that browser and hands back a token. It exists so the rules have something to check - it is not a login, and it does not identify a *person*. Which family member a phone is picking as is a separate thing entirely, chosen from the roster and remembered in that device's `localStorage`.
 
@@ -291,11 +430,12 @@ Firestore runs it watch-only since Nov 18, 2026: the console counts requests wit
 Once nearly all requests pass, turn on enforcement for Cloud Firestore under App Check in the Firebase console.
 The store apps run the same page at `https://localhost` and `capacitor://localhost`, where reCAPTCHA cannot pass, so inside the apps the page does not start it.
 Firestore enforcement therefore waits until the apps have native App Check (Play Integrity on Android, App Attest on iPhone), which needs the store accounts; allowing localhost on the reCAPTCHA key instead would let any copy of the page pass.
-The page skips App Check under the emulator, which has no reCAPTCHA.
+Every Easy Mode server function requires the pass from its first day live (`enforceAppCheck`), so the store apps cannot call them; Easy Mode is therefore not shown inside the store apps until they have native App Check.
+The page and the server both skip App Check under the emulator, which has no reCAPTCHA.
 
 ### Cost
 
-The project is on the pay-as-you-go Blaze plan, with the same free allowances as before: 1 GiB of storage, 50,000 reads and 20,000 writes a day.
+The project is on the pay-as-you-go Blaze plan, which Cloud Functions needs, with the same free allowances as before: 1 GiB of storage, 50,000 reads and 20,000 writes a day, and 2 million function calls a month.
 Opening the app costs roughly one read per meal, person and vote, so on the order of a hundred; at the current size the bill is $0.
 A monthly budget of $25 emails alerts at $5, $12.50, $22.50 and $25, and when Google forecasts the month will pass $25.
 
@@ -334,6 +474,15 @@ Everything hangs off a household, so the app touches only two top-level collecti
 | `households/<hid>/people` | slug plus a random suffix | the household roster |
 | `households/<hid>/votes` | `<weekId>__<personId>` | one document per person per week, holding an array of meal ids |
 | `households/<hid>/weeks` | `<weekId>` | the meals locked into that week's plan |
+| `households/<hid>/billing` | `plan` | `status` (`beta`, later `active`) and `since`, while the family has Easy Mode. Members read it; **only the server writes it** |
+| `households/<hid>/stores` | the chain's short name (`hart`, `kroger`, `food4less`, `walmart`) | the store the family picked at that chain: `provider` and `storeId`. A Kroger-family store is kept as its id alone; a Walmart store also keeps `name`, `address`, `zip` |
+| `households/<hid>/links` | the chain's short name | `linked` and `since`, while the family is signed in to that store account. Members read them; **only the server writes them** |
+| `households/<hid>/private` | `store-<chain>` | that account's store tokens, encrypted (`box`). **Server only**: `private/` is closed to every phone |
+| `households/<hid>/private` | `usage` | the day's count of store calls. Server only |
+| `households/<hid>/matches` | item key from the server | the Walmart product chosen for a list item: `itemId`, `name`, `price`, `image` (https from Walmart's image servers only). Never written for a Kroger-family store |
+| `config` | `plusBeta` | the beta's `cap` and its families. Server only |
+| `config` | `krogerUsage` | the day's count of Kroger calls across every family. Server only |
+| `storeSignin` | one-time code | a store sign-in in progress: the family, which of its store accounts, the phone that started it, the proof key and when it expires. Server only, deleted when used |
 
 `allow list: if false` on `households` and on `invites` are the most load-bearing lines in `firestore.rules`.
 Without the first, one query returns every household id in the project; without the second, every code.
@@ -356,14 +505,21 @@ privacy.html, terms.html, delete.html, accessibility.html
 robots.txt, sitemap.xml  for search engines; add new public pages to the sitemap
 site.webmanifest      home-screen name and icons
 firestore.rules       the security rules; mise run rules-deploy publishes them
-firebase.json         emulator ports, the rules file and Hosting headers
+functions/            Cloud Functions for Easy Mode: the beta, the stores (kroger.js,
+                      walmart.js) and the lock on store tokens (tokenbox.js)
+firebase.json         emulator ports, the rules file, Hosting headers and the route
+                      to the store sign-in's return address
 scripts/build-site.mjs  copies the served files into dist/ for Hosting
 tests/rules.test.mjs  every rule against the emulator, negative cases first
 tests/e2e/            two- and three-phone browser tests, and screenshots
 tests/live/           a smoke test of the deployed site; mise run live-check
 tests/serve.mjs       a static server with an ETag, like the real host
+tests/fake-walmart.mjs  a pretend Walmart API for the browser tests
+tests/fake-kroger.mjs   a pretend Kroger: stores, products, sign-in and carts
+scripts/test-keys.mjs   throwaway keys for the pretend stores, made for each test run
 icons/                home-screen and favicon PNGs, generated from icon.typ,
                       and og-image.png, the link preview card, from og.html
+icons/stores/         the chains' logos for Store Accounts, as Kroger publishes them
 diagrams/             Typst sources and rendered SVGs
   design/             palette and tokens shared by every diagram
 ```
@@ -374,8 +530,16 @@ diagrams/             Typst sources and rendered SVGs
 npm install                    # once
 npx playwright install chromium # once
 mise run rules-test            # security rules against the Firestore emulator
+mise run functions-test        # the server functions' unit tests
 mise run e2e                   # phones in a browser against the emulators
 ```
+
+`npm install` in `functions/` once as well; the browser tests run the server functions in the Functions emulator.
+They talk to a pretend Walmart (`tests/fake-walmart.mjs`) that checks every request's signature against a key pair made fresh for each run, and a pretend Kroger (`tests/fake-kroger.mjs`) with its own sign-in page, one-time codes and carts, so the real stores, the real keys and real shoppers' carts are never involved.
+
+`mise run store-demo -- --keys "<path to kroger.env>"` runs the same local app against the real Kroger family of stores instead of the pretend one, for a real sign-in and a real cart add before anything is deployed.
+Families stay throwaway; only the store is real.
+The script's header says which two settings files it swaps while it runs and puts back when it stops.
 
 `mise` installs the Java the emulator needs, locally to this project.
 Both suites run against the Firebase emulators under the throwaway project id `demo-dinner-decisions`, so no test ever touches a real family.

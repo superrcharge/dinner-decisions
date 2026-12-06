@@ -44,6 +44,11 @@ export async function startFamily(page, family, name) {
   const link = await page.textContent("#codeLink");
   await page.click("#dlgCancel");
   await expect(page.locator("#whoName")).toHaveText(name);
+  // The name is written without waiting for the server. Let it land, so a
+  // test that reloads straight after does not take the pending write away
+  // with the page.
+  const hid = await page.evaluate(() => localStorage.getItem("dinner.householdId"));
+  await expect.poll(async () => JSON.stringify(await stored("households/" + hid + "/people"))).toContain(name);
   return { code, link };
 }
 
@@ -100,6 +105,107 @@ export async function seed(path, fields) {
     body: JSON.stringify(body)
   });
   if (!r.ok) throw new Error("seed " + path + " " + r.status);
+}
+
+/* ---------------- Easy Mode ---------------- */
+
+const PIXEL = '<svg xmlns="http://www.w3.org/2000/svg" width="44" height="44"><rect width="44" height="44" fill="#e8eef5"/></svg>';
+
+// Product photos and cart pages are on the stores' real sites; the tests
+// never leave this computer.
+export async function noInternet(page) {
+  const ctx = page.context();
+  await ctx.route("https://i5.walmartimages.com/**", (r) => r.fulfill({ contentType: "image/svg+xml", body: PIXEL }));
+  await ctx.route("https://www.walmart.com/**", (r) => r.fulfill({ contentType: "text/html", body: "<title>Walmart cart</title>cart" }));
+  await ctx.route("https://www.kroger.com/product/images/**", (r) => r.fulfill({ contentType: "image/svg+xml", body: PIXEL }));
+  for (const site of ["harristeeter.com", "kroger.com"]) {
+    await ctx.route(`https://www.${site}/cart`, (r) => r.fulfill({ contentType: "text/html", body: `<title>${site} cart</title>cart` }));
+  }
+}
+
+// The beta's size and who is in it (config/plusBeta), set around the rules.
+export async function betaConfig(fields) {
+  const body = { fields: {} };
+  for (const [k, v] of Object.entries(fields)) {
+    body.fields[k] = Array.isArray(v)
+      ? { arrayValue: { values: v.map((x) => ({ stringValue: x })) } }
+      : { integerValue: String(v) };
+  }
+  const r = await fetch(EMU + "/config/plusBeta", {
+    method: "PATCH",
+    headers: { Authorization: "Bearer owner", "Content-Type": "application/json" },
+    body: JSON.stringify(body)
+  });
+  if (!r.ok) throw new Error("config " + r.status);
+}
+
+// A family with Chili and Tacos planned and their ingredients listed.
+export async function plannedFamily(browser, opts = {}) {
+  const ana = await phone(browser, opts);
+  await noInternet(ana);
+  await startFamily(ana, "The Riveras", "Ana");
+  await ana.click("#starterBtn");
+  await expect(ana.locator(".tile")).toHaveCount(16);
+  for (const n of ["Chili", "Tacos"]) await pick(ana, n);
+  await ana.click("#tab-shop");
+  await ana.click('[data-plan="chili"]');
+  await ana.click('[data-plan="tacos"]');
+  await ana.click("#tab-manage");
+  const ing = opts.ingredients || { chili: ["Ground beef", "Onion", "Unobtainium"], tacos: ["Tortillas", "onion"] };
+  for (const [id, list] of Object.entries(ing)) {
+    await ana.click(`[data-addingr="${id}"]`);
+    for (const g of list) {
+      await ana.fill(`#ingInput-${id}`, g);
+      await ana.click(`[data-addingrgo="${id}"]`);
+    }
+  }
+  const hid = await ana.evaluate(() => localStorage.getItem("dinner.householdId"));
+  return { ana, hid };
+}
+
+/* ---- Store Accounts ---- */
+
+// One store's row in Store Accounts, by the short name its chain is filed
+// under: "hart" is Harris Teeter.
+export const acct = (page, chain) => page.locator(`.acct[data-acct="${chain}"]`);
+
+// Opens Store Accounts from the name menu, as whoever runs Manage does.
+export async function openAccounts(page) {
+  await page.click("#whoBtn");
+  await page.click("#whoMenu [data-accounts]");
+  await expect(page.locator("#dialog .dialog-title")).toHaveText("Store Accounts");
+  await expect(page.locator(".acct").first()).toBeVisible();
+}
+
+// From Store Accounts: Connect (or Change Store), a ZIP code, the store by name.
+export async function pickStore(page, chain, zip, name) {
+  await acct(page, chain).locator("[data-acctconnect]").click();
+  await page.fill("#storeZip", zip);
+  await page.click("#storeFind");
+  await page.locator(".store-pick", { hasText: name }).first().click();
+}
+
+// The store's own sign-in page opens in a new tab; `answer` is what the
+// shopper taps there. Returns that tab, on the page the store sent it to.
+export async function storeSignIn(page, chainName, answer = "#allow") {
+  await page.click("#storeSignIn");
+  await expect(page.locator("#storeSignInGo")).toHaveText("Continue to " + chainName);
+  const [tab] = await Promise.all([page.context().waitForEvent("page"), page.click("#storeSignInGo")]);
+  await expect(tab.locator("h1")).toHaveText("Pretend store sign-in");
+  await tab.click(answer);
+  await tab.waitForURL(/storeCallback/);
+  return tab;
+}
+
+// Connects one Kroger-family store account from start to finish, and closes
+// Store Accounts again.
+export async function connectAccount(page, chain, chainName, zip, storeName) {
+  await openAccounts(page);
+  await pickStore(page, chain, zip, storeName);
+  await expect(page.locator("#dialog .dialog-title")).toHaveText("Connect " + chainName);
+  await (await storeSignIn(page, chainName)).close();
+  await expect(acct(page, chain).locator(".acct-on")).toHaveText("Connected");
+  await page.click("#dlgCancel");
 }
 
 export function noErrors(...pages) {
