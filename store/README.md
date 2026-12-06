@@ -4,7 +4,7 @@ Dinner Decisions for Android and iPhone is the website wrapped with Capacitor, b
 This folder holds the drafts the two stores ask for.
 Both store accounts exist since Dec 5, 2026 (see "Store accounts" below).
 The Android app is on Google Play's internal test track since the same day, and its first production release, for the United States, was sent to Google for review that day too (see "Google Play Console state").
-The iPhone app's record exists in App Store Connect since Dec 5, 2026, with its listing filled in; no build has been uploaded to Apple yet (see "App Store Connect state").
+The iPhone app's record exists in App Store Connect since Dec 5, 2026, with its listing filled in, and version 1.0 build 1 was uploaded from the MacBook on Dec 6, 2026 (see "App Store Connect state").
 
 | File | What it is |
 |---|---|
@@ -60,7 +60,7 @@ Managed publishing is off, so the app goes public in the United States as soon a
 Watch the owner account's inbox and Play Console's Publishing overview for the result.
 Play also notes that catalog access preferences were never set, so the app is included in catalog access exports by default.
 
-## App Store Connect state (Dec 5, 2026)
+## App Store Connect state (Dec 6, 2026)
 
 The app record was created under Mike's Apple account: Apple ID `6843452272`, bundle ID `app.dinnerdecisions`, SKU `dinnerdecisions-ios`, primary language English (U.S.), iOS version 1.0, "Prepare for Submission".
 
@@ -70,6 +70,7 @@ The name under the icon on the phone is still "Dinner Decisions" (`CFBundleDispl
 
 | Part | State |
 |---|---|
+| Build | Version 1.0 build 1, uploaded from the MacBook on Dec 6, 2026 with `mise run ios-release` (see "On the MacBook"). It carries both entitlements (`applinks:dinnerdecisions.app`, `com.apple.developer.declared-age-range`), signed with the team's cloud-managed Apple Distribution certificate. |
 | Version 1.0 text | Promotional text, description, keywords, Support URL and Marketing URL (`https://dinnerdecisions.app/`), copyright "2026 Dinner Decisions LLC", all from `listing.md`. Saved. |
 | Screenshots | 6 in the required 6.3" slot (`store/screenshots/apple-iphone-6.3in/`) and 6 in the optional 6.9" slot (`store/screenshots/apple-iphone-6.9in/`). |
 | App Information | Subtitle; categories Food & Drink and Lifestyle; content rights: no third-party content. |
@@ -82,7 +83,7 @@ The name under the icon on the phone is still "Dinner Decisions" (`CFBundleDispl
 
 Left before it can be sent for review:
 
-1. A build uploaded from the MacBook (see "On the MacBook"); the version page has no build to select until then.
+1. The uploaded build selected on the version page, once Apple has processed it. Done: see "On the MacBook".
 2. The reviewer family's invite code put in place of `[REVIEWER INVITE CODE]` in the review note.
 3. The review contact's name, phone and email.
 4. Mike's go for the submission itself.
@@ -103,10 +104,15 @@ No way to reach the MacBook from the PC is set up, so the build starts there.
 1. Xcode, Settings, Accounts: the Apple account that owns team `WS7948G939` is signed in.
 2. In the repo: `git pull`, `npm ci`, then `mise run ios-release`.
    It archives the app with automatic signing and uploads it to App Store Connect.
-   The script was written on Windows and has not been run on the Mac yet, so the first run is also its test.
    The fallback is Xcode itself: open `ios/App/App.xcodeproj`, pick the team under Signing & Capabilities, then Product, Archive, Distribute App, App Store Connect.
 3. A few minutes later the build shows under TestFlight; install it on the iPhone from the TestFlight app and try reminders and an invite link (the two things left from the Nov 20 device test).
 4. On the version page, pick the build under "Build".
+
+Done on Dec 6, 2026 (Xcode 27.2, macOS Tahoe): `mise run ios-release` ran unchanged on its first try.
+The dry run (`bash scripts/ios-release.sh --no-upload`) archived and exported first; the real run then uploaded version 1.0 build 1 in about three minutes end to end.
+Xcode's cached team record still called `WS7948G939` a "Personal Team" from the Nov 20 run, which did not matter: `-allowProvisioningUpdates` refreshed it, made the App Store provisioning profile and used a cloud-managed Apple Distribution certificate (no certificate is kept in the Mac's keychain).
+The archive's entitlements were checked with `codesign -d --entitlements -` before the upload: both are in, and the exported app has `get-task-allow` off and `beta-reports-active` on.
+A second upload of version 1.0 needs `DD_BUILD_NUMBER=2 mise run ios-release`.
 
 App Store Connect asks for a 6.3" iPhone set (1206 x 2622 or 1179 x 2556) as the required size; the 6.9" set is now the optional one.
 The 6.3" set attached on Dec 5, 2026 is the Mac-made 6.9" set resampled on Windows, so it keeps Apple's emoji; `mise run store-screenshots` on the Mac now makes it directly.

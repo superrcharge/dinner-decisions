@@ -14,7 +14,8 @@
 # version: CURRENT_PROJECT_VERSION in ios/App/App.xcodeproj/project.pbxproj,
 # or DD_BUILD_NUMBER=<n> for this run only.
 #
-# Written on Windows on Dec 5, 2026 and not yet run on the Mac; see
+# Written on Windows on Dec 5, 2026. First run on the Mac on Dec 6, 2026:
+# archive, export and upload all worked unchanged (Xcode 27.2); see
 # store/README.md, "On the MacBook".
 set -euo pipefail
 cd "$(dirname "$0")/.."
