@@ -49,6 +49,11 @@ The old code stops working at once; phones already in the family stay in.
 **Leaving:** the name menu's **Leave** link takes this phone out of the family and clears what it had cached.
 Everyone else keeps everything, and coming back needs the invite code.
 
+**Deleting one phone's data:** **Delete My Data**, in the name menu and in **Manage → Delete**.
+It does what Leave does, and also removes the name this phone picks as, every vote made under that name, Firestore's offline copy on the phone, and the phone's anonymous sign-in, then starts the page again on the welcome screen.
+The family's meals stay for everyone else.
+This is what both app stores mean by deleting an account; [delete.html](delete.html) describes it for families.
+
 **Removing a name:** **Manage → Who's in the house → Remove**, confirmed once.
 It deletes the name and every vote made under it, this week's and earlier ones, on every phone.
 
@@ -87,6 +92,8 @@ On iPhone and iPad it opens the share sheet with that list as a PDF instead, bec
 Easy Mode sends the week's **To buy** list straight into the family's grocery store cart, for pickup or delivery.
 It is in a free beta for the families already using the app, with a limited number of spots.
 In the code and the database it is still called `plus` (`billing/plan`, `joinPlusBeta`, `plus.spec.mjs`); Easy Mode is only the name families see.
+
+It is on the website only; the store apps do not show it yet ([Store apps](#store-apps-android-and-iphone)).
 
 **Turning it on** - in **Manage**, under **Dinner Decisions: Easy Mode**, tap **Try Easy Mode**.
 The server decides whether there is a spot and records it; a phone cannot give itself Easy Mode.
@@ -228,6 +235,35 @@ That has one consequence worth knowing: a page running standalone has **no addre
 
 The version check deliberately asks for the same copy a reload would get, rather than going straight to the origin. Querying the origin would let it announce a version that a reload can't actually fetch yet - so it would prompt, you'd reload, nothing would change, and it would prompt again.
 
+## Store apps (Android and iPhone)
+
+The same page also ships as an app for Google Play and the App Store, wrapped with [Capacitor](https://capacitorjs.com/) (`android/`, `ios/`, `capacitor.config.json`, app id `app.dinnerdecisions`).
+Nothing is in either store yet; [store/](store/README.md) has the listing, privacy and rating drafts and what is left before submitting.
+
+- **Bundled, not loaded.** `scripts/build-app.mjs` builds `www/` from exactly what the website serves (`dist/`), with the Firebase scripts copied in from npm (`firebase-web-compat`, the same version as gstatic) and Capacitor's runtime added. The app opens with no signal, and both stores want an app that is more than the website in a frame.
+- **One page.** `index.html` feature-detects the native layer (`isNativeApp()`); on the website none of it shows. Inside the app, invite links point at dinnerdecisions.app, because the app's own address (`https://localhost` on Android, `capacitor://localhost` on iPhone) means nothing to another phone.
+- **Native share, print, haptics, links.** Share opens the phone's share sheet (`@capacitor/share`); Print opens Android's print screen (`android/.../PrintPlugin.java`, the app's own small plugin) or, on iPhone, shares the list as a PDF; a vote gives a light haptic tap; invite links open the app ([store/app-links.md](store/app-links.md)). Android's WebView sends no `visibilitychange` when the app is switched away and back, so the apps use Capacitor's `resume` event.
+- **Easy Mode is on the website only.** Its server functions require the App Check pass, which the apps cannot get until they have native App Check ([App Check](#app-check)), and a store sign-in comes back to a web address. So inside the apps the page shows none of it (`easyModeHere()`): no Easy Mode section in Manage, no cart button, no Store Accounts. A family that turned it on from the website keeps using it there.
+- **Age signals.** For the state app-store laws the apps ask Google Play or Apple for the store's age signal and hold only if a parent has declined; see [store/content-rating.md](store/content-rating.md#age-assurance-laws-before-public-release).
+- **Sign-in.** The app's copy of Firebase Auth has its popup sign-in helper removed (it loads a Google iframe that stalls sign-in inside iPhone apps); the website keeps the stock file.
+- **Vote reminders.** Inside the app only, the name menu has *Vote reminders*: one repeating local notification on Sundays at 9 AM, scheduled on the phone, off until turned on. Leaving the family or *Delete My Data* turns it off.
+- **Icon and splash** come from `icons/icon.typ`, the website's own icon (`mise run app-icons`).
+- **The API key.** Firebase's browser key is restricted to the website's addresses, so it refuses the apps' two addresses until they are added in Google Cloud; [store/README.md](store/README.md#the-firebase-api-key-and-the-apps-addresses) has the exact entries.
+
+```bash
+mise run app-sync        # rebuild www/ and copy it into android/ and ios/
+mise run app-test        # check www/ is the website plus only the intended changes
+mise run android-debug   # debug APK at build/DinnerDecisions-debug.apk (needs the Android SDK)
+mise run android-test    # the app on a running Android emulator, against the Firebase emulators
+mise run ios-sim         # the iPhone app in the iOS Simulator (Mac only; --emulators for the Firebase emulators)
+mise run ios-test        # the iPhone app installed fresh in the simulator: starts and signs in, against the emulators
+mise run ios-release     # the App Store build, archived and uploaded to App Store Connect (Mac only)
+```
+
+The Android SDK is the command-line tools in `%LOCALAPPDATA%\Android\Sdk` (platform 36, build-tools 36, platform-tools; the emulator and an Android 16 image for `android-test`), with Java 21 from mise.
+iPhone builds need a Mac with Xcode 26 or later and its iOS platform; `scripts/ios-sim.sh` builds and runs the app in the simulator, and `mise run ios-release` archives the App Store build and uploads it to App Store Connect from the Mac.
+On iPhone the page runs under the status bar, so `index.html` pads the top by the safe-area inset and `ios/App/App/ViewController.swift` paints the web view's own background in the page's ground color for light and dark, which iOS 26 fades in under the status bar.
+
 ## How a meal gets its icon
 
 Icons aren't stored and aren't looked up - they're worked out in the browser from the meal's name every time a tile renders.
@@ -269,6 +305,7 @@ Deploying a change is `mise run site-deploy`.
 It copies only the files the site serves (`index.html`, the legal pages, the manifest and icons) into `dist/` with `scripts/build-site.mjs`, and releases them to Firebase Hosting.
 A page is published only once it is listed in that script, and the review notes the legal pages carry as HTML comments are stripped on the way out.
 Every response is `Cache-Control: no-cache`, so the app's update check and a reload always see the newest release.
+`www.dinnerdecisions.app` is a Firebase Hosting redirect to `dinnerdecisions.app` (added Nov 18, 2026): a `www` CNAME to `dinner-decisions-6af97.web.app` at Cloudflare, DNS only, like the main domain's record.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="./diagrams/hosting-dark.svg">
@@ -391,8 +428,9 @@ The pass renews every hour and rides along with every Firestore request, so the 
 The reCAPTCHA key allows dinnerdecisions.app, www.dinnerdecisions.app, the two Firebase Hosting addresses and superrcharge.github.io (the old address still reads a family's code during the hand-off).
 Firestore runs it watch-only since Nov 18, 2026: the console counts requests with and without a pass and refuses none.
 Once nearly all requests pass, turn on enforcement for Cloud Firestore under App Check in the Firebase console.
-Enforcement also waits for the store apps: they cannot pass reCAPTCHA (they run at localhost) and need native App Check (Play Integrity, App Attest) first.
-Every Easy Mode server function requires the pass from its first day live (`enforceAppCheck`), so Easy Mode inside the store apps needs native App Check too.
+The store apps run the same page at `https://localhost` and `capacitor://localhost`, where reCAPTCHA cannot pass, so inside the apps the page does not start it.
+Firestore enforcement therefore waits until the apps have native App Check (Play Integrity on Android, App Attest on iPhone), which needs the store accounts; allowing localhost on the reCAPTCHA key instead would let any copy of the page pass.
+Every Easy Mode server function requires the pass from its first day live (`enforceAppCheck`), so the store apps cannot call them; Easy Mode is therefore not shown inside the store apps until they have native App Check.
 The page and the server both skip App Check under the emulator, which has no reCAPTCHA.
 
 ### Cost
@@ -415,7 +453,8 @@ The privacy policy and the deletion page say how long backups keep data; change 
 3. **Authentication → Sign-in method → Anonymous → Enable.**
 4. **Project settings → Your apps → `</>`** and copy the config into `FIREBASE_CONFIG` in `index.html`.
 5. Put the project id in `.firebaserc`, then `firebase login` and `mise run rules-deploy`.
-6. Restrict the web API key: **Google Cloud Console → APIs & Services → Credentials**. Application restrictions → Websites → `dinnerdecisions.app/*`, the two Firebase Hosting defaults (`dinner-decisions-6af97.web.app/*`, `dinner-decisions-6af97.firebaseapp.com/*`) and, while it still hands phones over, `superrcharge.github.io/*`. API restrictions → only Identity Toolkit, Token Service, Cloud Firestore, Firebase Installations and Firebase App Check.
+6. Restrict the web API key: **Google Cloud Console → APIs & Services → Credentials**. Application restrictions → Websites → `dinnerdecisions.app/*`, the two Firebase Hosting defaults (`dinner-decisions-6af97.web.app/*`, `dinner-decisions-6af97.firebaseapp.com/*`) and, while it still hands phones over, `superrcharge.github.io/*`; for the store apps also `https://localhost/*` (Android) and `capacitor://localhost/*` (iPhone). API restrictions → only Identity Toolkit, Token Service, Cloud Firestore, Firebase Installations and Firebase App Check.
+   The live key matches this as of Nov 18, 2026: until then its API list was Firebase's default of 25 services. After narrowing it, each of the four answered as before, Remote Config was refused, and the live check passed. Firebase App Check was added the same night, when App Check went on.
 7. App Check: create a reCAPTCHA Enterprise score key (website, the addresses above without the store apps' localhost), register it under **App Check → Apps** with a 1 hour token, and put its site key in `APP_CHECK_SITE_KEY`.
 
 No household needs creating by hand; the first one is started from the app.
@@ -480,6 +519,7 @@ tests/fake-kroger.mjs   a pretend Kroger: stores, products, sign-in and carts
 scripts/test-keys.mjs   throwaway keys for the pretend stores, made for each test run
 icons/                home-screen and favicon PNGs, generated from icon.typ,
                       and og-image.png, the link preview card, from og.html
+icons/stores/         the chains' logos for Store Accounts, as Kroger publishes them
 diagrams/             Typst sources and rendered SVGs
   design/             palette and tokens shared by every diagram
 ```
@@ -533,6 +573,6 @@ mise run render   # diagrams → dual-theme SVGs
 mise run icons    # home-screen and favicon PNGs, and the link preview card
 ```
 
-Diagrams need `typst` and the **CaskaydiaMono NFP** font. Each source compiles once per theme, and the fixed pt dimensions are stripped so the SVGs scale to the README's width. Icons need a colour emoji font - Segoe UI Emoji on Windows, Apple Color Emoji on macOS - and compile at 72 ppi so the page size in points equals the pixel size exactly.
+Diagrams need `typst` and the **CaskaydiaMono NFP** font. Each source compiles once per theme, and the fixed pt dimensions are stripped so the SVGs scale to the README's width. Icons draw `icons/pot.svg`, Microsoft's Fluent Emoji "Pot of food" under the MIT License (`icons/pot-LICENSE.txt`), so they need no emoji font; they compile at 72 ppi so the page size in points equals the pixel size exactly.
 
 The first `mise` run in a fresh clone needs `mise trust`.

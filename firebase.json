@@ -18,9 +18,8 @@
   ],
   "hosting": {
     "public": "dist",
-    "predeploy": [
-      "node scripts/build-site.mjs"
-    ],
+    "predeploy": ["node scripts/build-site.mjs"],
+    "ignore": [],
     "rewrites": [
       {
         "source": "/store/kroger/callback",
@@ -31,6 +30,10 @@
       }
     ],
     "headers": [
+      {
+        "source": "/.well-known/apple-app-site-association",
+        "headers": [{ "key": "Content-Type", "value": "application/json" }]
+      },
       {
         "source": "**",
         "headers": [
