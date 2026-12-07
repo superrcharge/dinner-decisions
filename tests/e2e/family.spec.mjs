@@ -320,21 +320,21 @@ test("a planned meal nobody is voting for any more leaves the plan and the shopp
   noErrors(ana, ben);
 });
 
-test("saved ingredients: matches while typing, and the family's whole list one tap away", async ({ browser }) => {
+test("the pantry: matches while typing, and the family's whole list one tap away", async ({ browser }) => {
   const ana = await phone(browser);
   await startFamily(ana, "The Riveras", "Ana");
   await ana.click("#starterBtn");
   await expect(ana.locator(".tile")).toHaveCount(16);
   await ana.click("#tab-manage");
 
-  // A family with no ingredients yet has nothing saved: no button, no matches.
+  // A family with no ingredients yet has an empty pantry: no button, no matches.
   await ana.click('[data-addingr="chili"]');
   await expect(ana.locator('[data-savedfor="chili"]')).toHaveCount(0);
   for (const g of ["Ground beef", "Onion", "Shredded cheddar"]) {
     await ana.fill("#ingInput-chili", g);
     await ana.click('[data-addingrgo="chili"]');
   }
-  await expect(ana.locator('[data-savedfor="chili"]')).toHaveText("+ Saved Ingredients");
+  await expect(ana.locator('[data-savedfor="chili"]')).toHaveText("+ From Pantry");
 
   // An empty box shows nothing under another meal, however much is saved.
   await ana.click('[data-addingr="tacos"]');
@@ -372,10 +372,10 @@ test("saved ingredients: matches while typing, and the family's whole list one t
   await ana.fill("#ingInput-tacos", "");
   await ana.fill("#ingInput-pizza", "");
 
-  // + Saved Ingredients opens the family's whole list, A to Z, with a tick on
+  // + From Pantry opens the family's whole list, A to Z, with a tick on
   // what this meal already has.
   await ana.click('[data-savedfor="pizza"]');
-  await expect(ana.locator("#dialog .dialog-title")).toHaveText("Saved Ingredients");
+  await expect(ana.locator("#dialog .dialog-title")).toHaveText("Pantry");
   await expect(ana.locator("#dialog .menu-note")).toContainText("Pizza");
   const rows = ana.locator("#savedList .saved-row");
   await expect(rows.locator(".saved-name")).toHaveText(["Ground beef", "Onion", "Shredded cheddar"]);
@@ -394,12 +394,12 @@ test("saved ingredients: matches while typing, and the family's whole list one t
   await ana.fill("#savedFind", "BEEF");
   await expect(rows.locator(".saved-name")).toHaveText(["Ground beef"]);
   await ana.fill("#savedFind", "zzz");
-  await expect(ana.locator("#savedList")).toHaveText("Nothing saved matches that.");
+  await expect(ana.locator("#savedList")).toHaveText("Nothing in your pantry matches that.");
   await ana.click("#dlgCancel");
   await expect(ana.locator("#dialog")).toHaveCount(0);
   await expect(ana.locator('[aria-label="Remove Shredded cheddar"][data-rmingr="pizza"]')).toBeVisible();
 
-  // An ingredient no meal uses any more is no longer saved.
+  // An ingredient no meal uses any more leaves the pantry.
   await ana.click('[aria-label="Remove Onion"]');
   await ana.click('[data-savedfor="pizza"]');
   await expect(rows.locator(".saved-name")).toHaveText(["Ground beef", "Shredded cheddar"]);

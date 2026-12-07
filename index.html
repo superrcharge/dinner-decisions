@@ -992,7 +992,7 @@
   /* Opens the family's whole list. Same pill as + Ingredient, a step lower. */
   .ing-saved { margin-top: 10px; }
 
-  /* Saved Ingredients: one row each, a check on the ones the meal has. */
+  /* Pantry: one row each, a check on the ones the meal has. */
   .saved-row {
     display: flex;
     align-items: center;
@@ -3000,7 +3000,7 @@
       "</div>" +
       '<div class="ing-suggest" id="ingSuggest-' + esc(m.id) + '" role="group" aria-label="Ingredients from your other meals"></div>' +
       (familyIngredients().length
-        ? '<button class="pill-add ing-saved" type="button" data-savedfor="' + esc(m.id) + '">+ Saved Ingredients</button>'
+        ? '<button class="pill-add ing-saved" type="button" data-savedfor="' + esc(m.id) + '">+ From Pantry</button>'
         : "") +
       "</div>";
   }
@@ -3031,7 +3031,7 @@
   // family's ingredients that match it and are not on this meal yet. An empty
   // box offers nothing (Mike's call, Dec 6, 2026): a family with a hundred
   // ingredients should not see them under every meal. The whole list is one
-  // tap away, behind + Saved Ingredients.
+  // tap away, behind + From Pantry.
   function ingredientPicks(m, typed) {
     var q = String(typed || "").trim().replace(/\s+/g, " ").toLowerCase();
     if (!q) return [];
@@ -3059,7 +3059,7 @@
       .catch(function (e) { console.warn("ingredient write failed", e); });
   }
 
-  /* ---- Saved Ingredients: the family's whole list, for one meal ---- */
+  /* ---- Pantry: the family's whole list of ingredients, for one meal ---- */
 
   // `names` is the list as it stood when the box opened, so a row that is
   // unticked stays where it is and can be ticked again, even when this meal
@@ -3072,9 +3072,9 @@
     SAVED.meal = id;
     SAVED.names = familyIngredients().map(function (x) { return x.name; })
       .sort(function (a, b) { return a.localeCompare(b); });
-    openDialog("Saved ingredients",
-      '<div class="dialog-head"><h2 class="dialog-title">Saved Ingredients</h2>' + closeX() + "</div>" +
-      '<div class="menu-note">Tap the ones ' + esc(m.name) + " needs. These are the ingredients on your family&rsquo;s meals.</div>" +
+    openDialog("Pantry",
+      '<div class="dialog-head"><h2 class="dialog-title">Pantry</h2>' + closeX() + "</div>" +
+      '<div class="menu-note">Tap the ones ' + esc(m.name) + " needs. Your pantry is every ingredient on your family&rsquo;s meals.</div>" +
       '<div class="menu-form saved-find"><input type="text" id="savedFind" placeholder="Find an ingredient&hellip;" aria-label="Find an ingredient" autocomplete="off" maxlength="60"></div>' +
       '<div class="store-body" id="savedList"></div>' +
       errorLine() + cancelRow("Done"), null, "dialog-tall");
@@ -3096,7 +3096,7 @@
           return '<button class="saved-row' + (on ? " is-on" : "") + '" type="button" aria-pressed="' + on + '" data-saved="' + esc(name) + '">' +
             '<span class="saved-name">' + esc(name) + '</span><span class="saved-mark" aria-hidden="true">' + (on ? "&#10003;" : "+") + "</span></button>";
         }).join("")
-      : '<p class="store-wait">Nothing saved matches that.</p>';
+      : '<p class="store-wait">Nothing in your pantry matches that.</p>';
   }
 
   // A tap puts the ingredient on the meal; a second tap takes it off again.
@@ -3218,7 +3218,7 @@
         if (box) box.value = drafts[id];
       });
       Object.keys(S.openMeals).forEach(fillIngredientPicks);
-      // Saved Ingredients may be open over this; keep its ticks true.
+      // The Pantry may be open over this; keep its ticks true.
       drawSaved();
       if (typing && $("ingInput-" + typing)) $("ingInput-" + typing).focus();
     }
