@@ -11,6 +11,8 @@
 // POST /_calls   {"reset":true}         forget everything
 //                {"expireAccess":true}  shoppers' access tokens stop working (as after 30 minutes)
 //                {"revoke":true}        refresh tokens stop working too (as after 6 months)
+//                {"gateway":true}       the gateway in front of Kroger turns every lookup away with its
+//                                       own 403 page, as seen from the live server on Dec 7, 2026
 
 import { createServer } from "node:http";
 import crypto from "node:crypto";
@@ -114,6 +116,7 @@ createServer(async (req, res) => {
     if (req.method === "POST") {
       const knob = JSON.parse((await readBody(req)) || "{}");
       if (knob.reset) reset();
+      if (knob.gateway) state.gateway = true;
       if (knob.expireAccess || knob.revoke) state.access.clear();
       if (knob.revoke) state.refresh.clear();
     }
@@ -187,6 +190,11 @@ createServer(async (req, res) => {
     state.carts.push(items.map((i) => `${i.upc}x${i.quantity}`));
     res.writeHead(204);
     return res.end();
+  }
+
+  if (state.gateway) {
+    res.writeHead(403, { "Content-Type": "text/html" });
+    return res.end("<HTML><HEAD><TITLE>Access Denied</TITLE></HEAD><BODY><H1>Access Denied</H1>You don't have permission to access this on this server.<P>Reference&#32;&#35;18&#46;0</BODY></HTML>");
   }
 
   // Everything else is asked with the app's own token.

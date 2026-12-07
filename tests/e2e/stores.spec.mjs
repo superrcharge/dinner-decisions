@@ -672,3 +672,30 @@ for (const colorScheme of ["light", "dark"]) {
     });
   }
 }
+
+test("when the gateway in front of Kroger turns the app away, Store Accounts still offers Walmart and says which stores are not answering", async ({ browser }) => {
+  const { ana } = await easyFamily(browser);
+  await knob({ gateway: true });
+
+  await openAccounts(ana);
+  await expect(acct(ana, "walmart")).toBeVisible();
+  await expect(ana.locator(".acct")).toHaveCount(1);
+  await expect(ana.locator("#acctNote")).toHaveText("Kroger, Harris Teeter and Food 4 Less are not answering right now. Try again later.");
+  await expect(ana.locator("#dlgError")).toBeHidden();
+
+  // Walmart connects as usual.
+  await acct(ana, "walmart").locator("[data-acctconnect]").click();
+  await ana.fill("#storeZip", "28303");
+  await ana.click("#storeFind");
+  await ana.locator(".store-pick", { hasText: "Walmart" }).first().click();
+  await expect(acct(ana, "walmart").locator(".acct-on")).toHaveText("Connected");
+  await expect(ana.locator("#acctNote")).toBeVisible();
+
+  // Once Kroger answers again its stores are back and the line is gone.
+  await knob({ reset: true });
+  await ana.click("#dlgCancel");
+  await openAccounts(ana);
+  await expect(ana.locator(".acct")).toHaveCount(4);
+  await expect(ana.locator("#acctNote")).toHaveCount(0);
+  noErrors(ana);
+});
