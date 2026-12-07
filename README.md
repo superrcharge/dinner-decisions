@@ -69,6 +69,11 @@ Meals can carry a list of ingredients, and the week's plan turns them into one l
 
 **Adding them** - in **Manage**, tap anywhere on a meal's row to open it, and tap again to close. **+ Ingredient** does the same but puts the cursor straight in the box. The small number beside a meal's name is how many it already has, so you can read the list without opening anything. Nothing is shown until you tap, so the tab stays as quiet as it was before.
 
+**The family's own ingredients** - under the box sit the ingredients the family already uses on its other meals, the ones on the most meals first, up to 8.
+Typing narrows them.
+One tap adds one, spelled exactly as it already is, which is what lets the shopping list merge it and a store remember its product.
+Nothing extra is stored: the list is read from the family's meals, so every phone has it, and an ingredient no meal uses any more drops out.
+
 A meal holds up to 20 ingredients. That is roughly double a long recipe - it is a guardrail, not a target.
 
 **Shopping from it** - the **Shopping** tab shows a **To buy** list under the week's plan, built from whatever is locked in. It only appears for someone who has entered the Manage code, because they are the one doing the shopping. Everyone else sees the plan exactly as before.

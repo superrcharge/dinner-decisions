@@ -320,6 +320,60 @@ test("a planned meal nobody is voting for any more leaves the plan and the shopp
   noErrors(ana, ben);
 });
 
+test("ingredients the family already uses are offered on its other meals, one tap each", async ({ browser }) => {
+  const ana = await phone(browser);
+  await startFamily(ana, "The Riveras", "Ana");
+  await ana.click("#starterBtn");
+  await expect(ana.locator(".tile")).toHaveCount(16);
+  await ana.click("#tab-manage");
+
+  // Nothing to offer until some meal has an ingredient.
+  await ana.click('[data-addingr="chili"]');
+  await expect(ana.locator("#ingSuggest-chili")).toBeHidden();
+  for (const g of ["Ground beef", "Onion", "Shredded cheddar"]) {
+    await ana.fill("#ingInput-chili", g);
+    await ana.click('[data-addingrgo="chili"]');
+  }
+  // A meal is never offered what it already has.
+  await expect(ana.locator("#ingSuggest-chili .ing-pick")).toHaveCount(0);
+
+  // Another meal is offered all three, and typing narrows them.
+  await ana.click('[data-addingr="tacos"]');
+  const tacos = ana.locator("#ingSuggest-tacos .ing-pick");
+  await expect(tacos).toHaveText(["Ground beef", "Onion", "Shredded cheddar"]);
+  await ana.fill("#ingInput-tacos", "CHED");
+  await expect(tacos).toHaveText(["Shredded cheddar"]);
+  await ana.fill("#ingInput-tacos", "zzz");
+  await expect(ana.locator("#ingSuggest-tacos")).toBeHidden();
+
+  // One tap adds it spelled as it already is, clears what was typed, and
+  // leaves the keyboard where it was.
+  await ana.fill("#ingInput-tacos", "ched");
+  await tacos.first().click();
+  await expect(ana.locator("#ingInput-tacos")).toHaveValue("");
+  await expect(ana.locator("#ingInput-tacos")).not.toBeFocused();
+  await expect(tacos).toHaveText(["Ground beef", "Onion"]);
+  const hid = await ana.evaluate(() => localStorage.getItem("dinner.householdId"));
+  // Read once the write has landed; until then the meal has no list at all.
+  await expect.poll(async () => {
+    const meal = await stored(`households/${hid}/meals/tacos`);
+    const list = meal && meal.fields && meal.fields.ingredients && meal.fields.ingredients.arrayValue.values;
+    return (list || []).map((v) => v.stringValue);
+  }).toEqual(["Shredded cheddar"]);
+
+  // The ones on the most meals come first.
+  await ana.click('[data-addingr="pizza"]');
+  const pizza = ana.locator("#ingSuggest-pizza .ing-pick");
+  await expect(pizza).toHaveText(["Shredded cheddar", "Ground beef", "Onion"]);
+
+  // An ingredient no meal uses any more is no longer offered.
+  await ana.click('[aria-label="Remove Onion"]');
+  await expect(pizza).toHaveText(["Shredded cheddar", "Ground beef"]);
+  await expect(tacos).toHaveText(["Ground beef"]);
+
+  noErrors(ana);
+});
+
 test("on an iPhone, Print hands the share sheet a PDF of the list", async ({ browser }) => {
   // A home-screen app on iPhone ignores window.print(), so there Print has
   // to go through the share sheet instead.

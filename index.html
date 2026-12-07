@@ -968,6 +968,26 @@
 
   .ing-empty { font-size: 13px; color: var(--ink-faint); padding: 2px 0 4px; }
 
+  /* The family's own ingredients, from its other meals: one tap adds one,
+     spelled the way it already is, so the shopping list merges it. */
+  .ing-suggest { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 8px; }
+  .ing-suggest:empty { display: none; }
+
+  .ing-pick {
+    font: inherit;
+    font-size: 13px;
+    text-align: left;
+    color: var(--ink-muted);
+    background: none;
+    border: 1px solid var(--line);
+    border-radius: var(--r-pill);
+    padding: 6px 12px;
+    cursor: pointer;
+    overflow-wrap: anywhere;
+  }
+
+  .ing-pick:hover { color: var(--accent); border-color: var(--accent); }
+
   /* ---------- grocery list ---------- */
 
   .buy { display: flex; flex-direction: column; }
@@ -2947,11 +2967,53 @@
       '<div class="ing-form">' +
       '<input type="text" id="ingInput-' + esc(m.id) + '" placeholder="Add an ingredient&hellip;" autocomplete="off" maxlength="60" data-ingfor="' + esc(m.id) + '">' +
       '<button class="btn btn-quiet btn-tiny" type="button" data-addingrgo="' + esc(m.id) + '">Add</button>' +
-      "</div></div>";
+      "</div>" +
+      '<div class="ing-suggest" id="ingSuggest-' + esc(m.id) + '" role="group" aria-label="Ingredients from your other meals"></div>' +
+      "</div>";
   }
 
   function mealById(id) {
     return S.meals.filter(function (m) { return m.id === id; })[0];
+  }
+
+  // The family's ingredient list is its meals: every ingredient on any meal,
+  // the ones on the most meals first. Nothing extra is stored, so every
+  // phone in the family has it, and an ingredient no meal uses any more
+  // drops out with its typos.
+  function familyIngredients() {
+    var seen = {};
+    var list = [];
+    S.meals.forEach(function (m) {
+      (m.ingredients || []).forEach(function (name) {
+        var k = name.toLowerCase();
+        if (seen[k]) { seen[k].count++; return; }
+        seen[k] = { name: name, count: 1 };
+        list.push(seen[k]);
+      });
+    });
+    return list.sort(function (a, b) { return b.count - a.count || a.name.localeCompare(b.name); });
+  }
+
+  // What to offer under one meal's box: the family's ingredients this meal
+  // does not have yet, narrowed by whatever has been typed so far.
+  function ingredientPicks(m, typed) {
+    var have = {};
+    (m.ingredients || []).forEach(function (x) { have[x.toLowerCase()] = true; });
+    var q = String(typed || "").trim().replace(/\s+/g, " ").toLowerCase();
+    return familyIngredients().filter(function (x) {
+      var k = x.name.toLowerCase();
+      return !have[k] && (!q || k.indexOf(q) !== -1);
+    }).slice(0, 8);
+  }
+
+  function fillIngredientPicks(id) {
+    var box = $("ingSuggest-" + id);
+    var input = $("ingInput-" + id);
+    var m = mealById(id);
+    if (!box || !input || !m) return;
+    box.innerHTML = ingredientPicks(m, input.value).map(function (x) {
+      return '<button class="ing-pick" type="button" data-ingpick="' + esc(id) + '" data-name="' + esc(x.name) + '">' + esc(x.name) + "</button>";
+    }).join("");
   }
 
   function writeIngredients(m, next) {
@@ -2960,7 +3022,10 @@
       .catch(function (e) { console.warn("ingredient write failed", e); });
   }
 
-  function addIngredient(id, raw) {
+  // `picked` is a tap on one of the family's ingredients rather than typing:
+  // the cursor is not put back in the box, so a phone's keyboard does not
+  // jump up between taps.
+  function addIngredient(id, raw, picked) {
     var m = mealById(id);
     if (!m) return;
     var name = String(raw || "").trim().replace(/\s+/g, " ");
@@ -2976,7 +3041,11 @@
     writeIngredients(m, ing);
     render();
     var el = $("ingInput-" + id);
-    if (el) { el.value = ""; el.focus(); }
+    if (el) {
+      el.value = "";
+      if (!picked) el.focus();
+      fillIngredientPicks(id);
+    }
   }
 
   function removeIngredient(id, index) {
@@ -3057,6 +3126,7 @@
         var box = $("ingInput-" + id);
         if (box) box.value = drafts[id];
       });
+      Object.keys(S.openMeals).forEach(fillIngredientPicks);
       if (typing && $("ingInput-" + typing)) $("ingInput-" + typing).focus();
     }
 
@@ -4938,7 +5008,7 @@
 
   document.addEventListener("click", function (ev) {
     var t = ev.target.closest
-      ? ev.target.closest("[data-meal],[data-unpick],[data-plan],[data-keep],[data-dismiss],[data-rename],[data-seticon],[data-remove],[data-rmperson],[data-person],[data-expand],[data-addingr],[data-addingrgo],[data-rmingr],[data-pickstore],[data-storechange],[data-storepick],[data-accounts],[data-acctconnect],[data-acctsignin],[data-acctdrop],[data-sendto]")
+      ? ev.target.closest("[data-meal],[data-unpick],[data-plan],[data-keep],[data-dismiss],[data-rename],[data-seticon],[data-remove],[data-rmperson],[data-person],[data-expand],[data-addingr],[data-addingrgo],[data-ingpick],[data-rmingr],[data-pickstore],[data-storechange],[data-storepick],[data-accounts],[data-acctconnect],[data-acctsignin],[data-acctdrop],[data-sendto]")
       : null;
 
     if (t) {
@@ -4976,6 +5046,7 @@
       if (d.expand) return toggleMeal(d.expand, false);
       if (d.addingr) return toggleMeal(d.addingr, true);
       if (d.addingrgo) return addIngredient(d.addingrgo, ($("ingInput-" + d.addingrgo) || {}).value);
+      if (d.ingpick) return addIngredient(d.ingpick, d.name, true);
       if (d.rmingr) return removeIngredient(d.rmingr, parseInt(d.i, 10));
       if (d.pickstore) return chooseStore(parseInt(d.pickstore, 10));
       if (d.accounts) return openAccounts();
@@ -5084,6 +5155,8 @@
     if (ev.target.id === "deleteConfirm") $("deleteGo").disabled = !deleteArmed();
     if (ev.target.id === "joinCode") formatCodeInput(ev.target);
     if (ev.target.id === "joinCode" || ev.target.id === "startFamily" || ev.target.id === "startName" || ev.target.id === "storeZip") dialogError("");
+    // Typing in an ingredient box narrows the family's ingredients under it.
+    if (ev.target.dataset && ev.target.dataset.ingfor) fillIngredientPicks(ev.target.dataset.ingfor);
   });
 
   /* ---------------- boot ---------------- */
