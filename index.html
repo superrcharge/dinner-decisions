@@ -1796,7 +1796,14 @@
         <div class="row-name">Manage code <span class="row-sub" id="manageCodeShow"></span></div>
         <div class="row-actions"></div>
       </div>
+      <div class="row" id="notifyRow" hidden>
+        <div class="row-name">Notify me when everyone has voted</div>
+        <div class="row-actions">
+          <button class="btn btn-quiet btn-tiny" id="notifyToggle" type="button" aria-pressed="false">Turn On</button>
+        </div>
+      </div>
     </div>
+    <p class="hint" id="notifyNote" style="margin-top:10px" hidden></p>
     <p class="hint" style="margin-top:10px">Type the Manage code on another phone to open this tab there.</p>
 
     <h2 class="section" id="plusHead">Dinner Decisions: Easy Mode</h2>
@@ -3240,6 +3247,7 @@
 
     $("mealCount").textContent = S.meals.length ? String(S.meals.length) : "";
     $("manageCodeShow").textContent = MANAGE_PIN;
+    renderNotify();
 
     var pr = $("peopleRows");
     if (!S.people.length) {
@@ -3365,6 +3373,7 @@
     if (hid) forgetCache(hid);
     LS.del("householdId");
     LS.del("householdName");
+    LS.del("notifyAllVoted");
     S.hid = null;
     S.hname = "";
     S.invite = null;
@@ -3909,8 +3918,11 @@
     S.leaving = true;
     var done = function () { forgetHousehold("You left " + name + " on this phone."); };
     if (!S.db || !S.uid) return done();
-    withTimeout(S.db.collection("households").doc(S.hid).collection("members").doc(S.uid).delete(), 6000)
-      .then(done, done);
+    var hid = S.hid;
+    // The notification address goes first, while this phone may still touch it.
+    dropNotify().then(function () {
+      return withTimeout(S.db.collection("households").doc(hid).collection("members").doc(S.uid).delete(), 6000);
+    }).then(done, done);
   }
 
   function openDelete() {
@@ -4036,7 +4048,8 @@
     var db = S.db;
     var root = db.collection("households").doc(S.hid);
     var pid = me() ? S.meId : "";
-    var refs = [];
+    // This phone's notification address goes with the rest.
+    var refs = [root.collection("notify").doc(S.uid)];
 
     var read = pid
       ? serverGet(root.collection("votes").where("personId", "==", pid)).then(function (snap) {
@@ -4203,6 +4216,143 @@
     document.addEventListener("visibilitychange", syncReminders);
     setTimeout(syncReminders, 0);
   }
+
+  /* ---------------- everyone-has-voted notifications ---------------- */
+
+  // Whoever runs Manage can ask this phone to be told when the whole family
+  // has voted, so nobody has to keep opening the app to check. Off until
+  // turned on, per phone.
+  //
+  // Unlike vote reminders this cannot be done on the phone alone: the last
+  // vote happens on someone else's phone while this one is closed. So the
+  // phone gets a notification address from Firebase Cloud Messaging and
+  // keeps it in the family's notify/<this phone's id>, and the server sends
+  // to it when a vote completes the week (functions/index.js, votesChanged).
+  // The address says nothing about who the phone belongs to.
+  //
+  // On the website only for now. The store apps cannot use a browser's
+  // notifications; they need the phones' own (store/README.md).
+  var PUSH = { worker: "firebase-messaging-sw.js", note: "" };
+
+  // The messaging script sits beside the Firebase script this page already
+  // loaded, so the two are always the same version.
+  function messagingSrc() {
+    var app = document.querySelector('script[src$="firebase-app-compat.js"]');
+    return app.src.replace("firebase-app-compat.js", "firebase-messaging-compat.js");
+  }
+
+  function pushHere() {
+    return !isNativeApp() && "Notification" in window && "serviceWorker" in navigator && "PushManager" in window;
+  }
+
+  function notifyOn() { return LS.get("notifyAllVoted") === "1"; }
+
+  function notifyRef() {
+    return S.db.collection("households").doc(S.hid).collection("notify").doc(S.uid);
+  }
+
+  // The messaging script is fetched only on a phone that turns this on.
+  function loadMessaging() {
+    if (firebase.messaging) return Promise.resolve();
+    return new Promise(function (ok, no) {
+      var s = document.createElement("script");
+      s.src = messagingSrc();
+      s.onload = function () { ok(); };
+      s.onerror = function () { no(new Error("the notification script did not load")); };
+      document.head.appendChild(s);
+    });
+  }
+
+  function pushToken() {
+    return loadMessaging()
+      .then(function () { return navigator.serviceWorker.register(PUSH.worker); })
+      .then(function (reg) { return firebase.messaging().getToken({ serviceWorkerRegistration: reg }); });
+  }
+
+  function saveNotify(token) {
+    if (!token || !S.db || !S.hid || !S.uid) return Promise.resolve(false);
+    return notifyRef().set({ token: token, allVoted: true, updatedAt: new Date().toISOString() })
+      .then(function () { LS.set("notifyAllVoted", "1"); return true; });
+  }
+
+  function setNotify(on) {
+    if (!on) {
+      LS.del("notifyAllVoted");
+      var gone = S.db && S.hid && S.uid ? notifyRef().delete().catch(function () {}) : Promise.resolve();
+      return gone.then(function () {
+        return firebase.messaging ? firebase.messaging().deleteToken().catch(function () {}) : null;
+      }).then(function () { return false; });
+    }
+    return Notification.requestPermission().then(function (p) {
+      if (p !== "granted") return false;
+      return pushToken().then(saveNotify);
+    });
+  }
+
+  // Run when the family loads. A phone that has this on puts its address
+  // back each time, because the browser can change it. One that can no
+  // longer show notifications (the permission was taken away) is switched
+  // off. Leaving a family switches it off too (forgetHousehold).
+  function syncNotify() {
+    if (!notifyOn() || !pushHere() || !S.hid) return;
+    pushToken().then(saveNotify).catch(function (e) {
+      // Cloud Messaging's own word for "this browser no longer allows it".
+      if (e && e.code === "messaging/permission-blocked") { LS.del("notifyAllVoted"); renderNotify(); }
+      else console.warn("notification address not refreshed", e);
+    });
+  }
+
+  // Leaving a family, or deleting this phone's data, takes the address out
+  // of the family first, while this phone is still allowed to.
+  function dropNotify() {
+    if (!notifyOn()) return Promise.resolve();
+    LS.del("notifyAllVoted");
+    if (!S.db || !S.hid || !S.uid) return Promise.resolve();
+    return withTimeout(notifyRef().delete(), 4000).catch(function () {});
+  }
+
+  function renderNotify() {
+    var row = $("notifyRow"), note = $("notifyNote"), btn = $("notifyToggle");
+    if (!row) return;
+    // The apps show none of it yet.
+    row.hidden = isNativeApp();
+    if (row.hidden) { note.hidden = true; return; }
+    var can = pushHere();
+    var on = can && notifyOn();
+    btn.hidden = !can;
+    btn.textContent = on ? "Turn Off" : "Turn On";
+    btn.setAttribute("aria-pressed", String(on));
+    var text = PUSH.note || (can
+      ? (on ? "This phone gets one notification a week, when the last person votes." : "")
+      : (/iPhone|iPad|iPod/.test(navigator.userAgent)
+        ? "On an iPhone, add Dinner Decisions to your Home Screen first, then turn this on there."
+        : "This browser cannot show notifications."));
+    note.textContent = text;
+    note.hidden = !text;
+  }
+
+  function toggleNotify() {
+    var btn = $("notifyToggle");
+    if (!btn || btn.disabled || !pushHere()) return;
+    if (!S.db || !S.uid || !S.hid) return;
+    btn.disabled = true;
+    PUSH.note = "";
+    var want = !notifyOn();
+    setNotify(want).catch(function (e) { console.warn("notifications failed", e); return null; }).then(function (on) {
+      var b = $("notifyToggle");
+      if (b) b.disabled = false;
+      if (want && on === false) {
+        PUSH.note = "Notifications are turned off for Dinner Decisions in this browser’s settings.";
+      } else if (want && on === null) {
+        PUSH.note = "That did not work. Check your connection and try again.";
+      }
+      renderNotify();
+    });
+  }
+
+  document.addEventListener("click", function (ev) {
+    if (ev.target.closest && ev.target.closest("#notifyToggle")) toggleNotify();
+  });
 
   // Sharing inside the apps. Android's WebView has no navigator.share, so
   // there the website would copy instead; the Share plugin opens the phone's
@@ -5342,6 +5492,7 @@
     S.ready = true;
 
     var root = db.collection("households").doc(S.hid);
+    syncNotify();
 
     S.subs.push(root.collection("meals").onSnapshot(function (snap) {
       S.meals = listOf(snap, function (id, d) {

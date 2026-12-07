@@ -20,6 +20,9 @@ test("the website's index.html is the repo's, untouched", () => {
 
 test("the app loads Firebase from inside itself, never from gstatic", () => {
   assert.doesNotMatch(app, /gstatic\.com\/firebasejs/);
+  for (const f of readdirSync("www")) {
+    if (/\.(js|html)$/.test(f)) assert.doesNotMatch(readFileSync("www/" + f, "utf8"), /gstatic\.com\/firebasejs/, f);
+  }
   for (const name of ["app", "auth", "firestore", "app-check", "functions"]) {
     assert.match(app, new RegExp('<script src="vendor/firebase-' + name + '-compat\\.js"></script>'));
   }
@@ -49,5 +52,7 @@ test("apart from those script tags, the app's page is the website's page", () =>
 });
 
 test("every page the website serves is in the app", () => {
-  for (const f of readdirSync("dist")) assert.ok(readdirSync("www").includes(f), f);
+  // All but the notification worker, which only a browser can use.
+  const WEB_ONLY = ["firebase-messaging-sw.js"];
+  for (const f of readdirSync("dist")) assert.equal(readdirSync("www").includes(f), !WEB_ONLY.includes(f), f);
 });

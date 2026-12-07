@@ -103,7 +103,9 @@ fs.writeFileSync(ENV_FILE,
   `APP_URL=${APP}\n` +
   `STORE_PROVIDERS=${walmart.on ? "kroger,walmart" : "kroger"}\n` +
   "WALMART_BASE=https://developer.api.walmart.com\n" +
-  "WALMART_KEY_VERSION=1\n");
+  "WALMART_KEY_VERSION=1\n" +
+  // No phone is reached from a demo: what would be sent is written down.
+  "PUSH_SINK=log\n");
 
 const children = [];
 function run(command, commandArgs) {

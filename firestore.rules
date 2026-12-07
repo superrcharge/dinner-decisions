@@ -227,6 +227,22 @@ service cloud.firestore {
         allow delete: if isMember(hid);
       }
 
+      // A phone's own notification address, kept so the server can tell it
+      // that everyone has voted (functions/index.js, votesChanged). One per
+      // phone, under that phone's own id. Only that phone can read or write
+      // it, and nobody can list a family's addresses. Any member may delete
+      // one, and a phone may delete its own even after it has left.
+      match /notify/{uid} {
+        allow get: if isMember(hid) && request.auth.uid == uid;
+        allow list: if false;
+        allow create, update: if isMember(hid) && request.auth.uid == uid
+                              && request.resource.data.keys().hasOnly(['token', 'allVoted', 'updatedAt'])
+                              && text(request.resource.data.token, 4096)
+                              && request.resource.data.allVoted == true
+                              && optString(request.resource.data, 'updatedAt', 40);
+        allow delete: if signedIn() && (request.auth.uid == uid || isMember(hid));
+      }
+
       match /people/{id} {
         allow read: if isMember(hid);
         allow create, update: if isMember(hid)

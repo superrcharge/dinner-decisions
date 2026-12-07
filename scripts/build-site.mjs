@@ -19,7 +19,9 @@ rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT + "/icons", { recursive: true });
 
 const copied = [];
-for (const f of [...PAGES, "site.webmanifest", "robots.txt", "sitemap.xml"]) {
+// firebase-messaging-sw.js shows the "everyone has voted" notification when
+// the page is closed. It has to be served from the top of the site.
+for (const f of [...PAGES, "site.webmanifest", "robots.txt", "sitemap.xml", "firebase-messaging-sw.js"]) {
   if (!existsSync(f)) throw new Error("missing " + f);
   if (STRIP_COMMENTS.has(f)) {
     writeFileSync(OUT + "/" + f, readFileSync(f, "utf8").replace(/[ \t]*<!--[\s\S]*?-->[ \t]*\r?\n?/g, ""));

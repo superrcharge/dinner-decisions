@@ -194,7 +194,8 @@ Every lookup needs keys the page must not hold, so they all run in Cloud Functio
 | `storeCallback` | where the store sends the shopper back; records the sign-in (a plain web address, not a callable) |
 | `storeSend` | adds the chosen products to the cart of one connected account |
 | `storeSignOut` | disconnects one account: deletes its tokens |
-| `familyDeleted` | when a family is deleted, gives its spot back and removes its server-only records, store tokens included |
+| `familyDeleted` | when a family is deleted, gives its spot back and removes its server-only records, store tokens and notification addresses included |
+| `votesChanged` | runs on every vote; when one completes the week, sends the [everyone-has-voted notification](#everyone-has-voted-notification). Not part of Easy Mode |
 
 Each callable checks that the calling phone is a member of the family it names and that the family has Easy Mode, and requires the App Check pass.
 `storeCallback` is reached by a browser coming back from the store, so it trusts only the one-time code from `storeSignIn`.
@@ -204,7 +205,7 @@ All five must exist for a deploy, whichever providers are on.
 The beta's size is `config/plusBeta` (`cap`, default 10, and the families in it), which only the server and `admin/plus.mjs` can change.
 
 ```bash
-mise run functions-test     # parsing, signing, sign-in and the token lock, no network
+mise run functions-test     # parsing, signing, sign-in, the token lock and the notification rules, no network
 mise run functions-deploy   # publish the functions (Blaze, secrets set first)
 ```
 
@@ -216,6 +217,20 @@ mise run functions-deploy   # publish the functions (Blaze, secrets set first)
 4. Set the effective date on `terms.html` and `privacy.html` (they describe Easy Mode and what goes to each store), and `currentPolicy()` in `index.html` to the same date, so every family sees the "updated" line.
 5. `mise run site-deploy` from this branch (it contains the legal pages from `main`, and the Hosting route to `storeCallback`, which needs the function deployed first), then push it to `main` so GitHub matches.
 6. `mise run live-check`, and one real list sent to a real store cart on a phone.
+
+## Everyone-has-voted notification
+
+Whoever runs **Manage** can turn on **Notify me when everyone has voted**, per phone.
+When the last person in the family votes for the week, each phone that asked gets one notification: "Everyone has voted. This week's dinners are ready to plan."
+It is free for every family, not part of Easy Mode.
+
+- **Once a week.** A vote that is changed, or taken back and put back, sends nothing more that week.
+- **A family of one is never told** about its own vote.
+- **How it reaches a closed app.** The phone asks Firebase Cloud Messaging for a notification address and keeps it in `notify/<its own id>`. The server function `votesChanged` runs on every vote, asks the same question the Shopping tab asks before it says "Everyone has voted" (`functions/notify.js`), and sends to those addresses. `firebase-messaging-sw.js`, at the top of the site, is the small worker a browser needs to show a notification while the page is closed.
+- **Where it works.** The website in Chrome, Edge and Firefox, on Android and on a computer. On an iPhone, only once Dinner Decisions is on the Home Screen (iOS 16.4 or later); in Safari's own tab the row says so. Not in the store apps yet: they cannot use a browser's notifications and need the phones' own.
+- **Turning it off**, leaving the family, *Delete My Data* or deleting the family removes the address. A phone the server finds is no longer in the family, or whose address no longer works, is forgotten.
+- **It needs the server.** Nothing is sent until the functions are deployed. The rules go out first (`mise run rules-deploy`): *Delete My Data* removes `notify/<id>`, which the older rules refuse.
+- **Not yet proven on the live project.** The tests swap in a pretend messaging script, and the emulator's server writes what it would send to `config/pushLog` (`PUSH_SINK=log`) instead of reaching a phone. After the first deploy, turn it on on a real phone and have the family vote. If no address is handed out, check that the browser key in Google Cloud allows the Firebase Installations API and the FCM Registration API.
 
 ## Installing it on a phone
 
@@ -232,7 +247,7 @@ The version check deliberately asks for the same copy a reload would get, rather
 The same page also ships as an app for Google Play and the App Store, wrapped with [Capacitor](https://capacitorjs.com/) (`android/`, `ios/`, `capacitor.config.json`, app id `app.dinnerdecisions`).
 Nothing is in either store yet; [store/](store/README.md) has the listing, privacy and rating drafts and what is left before submitting.
 
-- **Bundled, not loaded.** `scripts/build-app.mjs` builds `www/` from exactly what the website serves (`dist/`), with the Firebase scripts copied in from npm (`firebase-web-compat`, the same version as gstatic) and Capacitor's runtime added. The app opens with no signal, and both stores want an app that is more than the website in a frame.
+- **Bundled, not loaded.** `scripts/build-app.mjs` builds `www/` from exactly what the website serves (`dist/`), with the Firebase scripts copied in from npm (`firebase-web-compat`, the same version as gstatic), Capacitor's runtime added, and the website's notification worker (`firebase-messaging-sw.js`) left out. The app opens with no signal, and both stores want an app that is more than the website in a frame.
 - **One page.** `index.html` feature-detects the native layer (`isNativeApp()`); on the website none of it shows. Inside the app, invite links point at dinnerdecisions.app, because the app's own address (`https://localhost` on Android, `capacitor://localhost` on iPhone) means nothing to another phone.
 - **Native share, print, haptics, links.** Share opens the phone's share sheet (`@capacitor/share`); Print opens Android's print screen (`android/.../PrintPlugin.java`, the app's own small plugin) or, on iPhone, shares the list as a PDF; a vote gives a light haptic tap; invite links open the app ([store/app-links.md](store/app-links.md)). Android's WebView sends no `visibilitychange` when the app is switched away and back, so the apps use Capacitor's `resume` event.
 - **Easy Mode is on the website only.** Its server functions require the App Check pass, which the apps cannot get until they have native App Check ([App Check](#app-check)), and a store sign-in comes back to a web address. So inside the apps the page shows none of it (`easyModeHere()`): no Easy Mode section in Manage, no cart button, no Store Accounts. A family that turned it on from the website keeps using it there.
@@ -471,6 +486,8 @@ Everything hangs off a household, so the app touches only two top-level collecti
 | `households/<hid>/links` | the chain's short name | `linked` and `since`, while the family is signed in to that store account. Members read them; **only the server writes them** |
 | `households/<hid>/private` | `store-<chain>` | that account's store tokens, encrypted (`box`). **Server only**: `private/` is closed to every phone |
 | `households/<hid>/private` | `usage` | the day's count of store calls. Server only |
+| `households/<hid>/notify` | the phone's anonymous id | `token` (the phone's notification address) and `allVoted: true`. Only that phone can read or write its own; nobody can list them |
+| `households/<hid>/private` | `notify` | `allVotedWeek`, the week already announced, so each week is announced once. Server only |
 | `households/<hid>/matches` | item key from the server | the Walmart product chosen for a list item: `itemId`, `name`, `price`, `image` (https from Walmart's image servers only). Never written for a Kroger-family store |
 | `config` | `plusBeta` | the beta's `cap` and its families. Server only |
 | `config` | `krogerUsage` | the day's count of Kroger calls across every family. Server only |
@@ -496,9 +513,12 @@ privacy.html, terms.html, delete.html, accessibility.html
                       the legal pages, linked from the welcome and help screens
 robots.txt, sitemap.xml  for search engines; add new public pages to the sitemap
 site.webmanifest      home-screen name and icons
+firebase-messaging-sw.js  the worker that shows the everyone-has-voted notification
+                      when the page is closed
 firestore.rules       the security rules; mise run rules-deploy publishes them
 functions/            Cloud Functions for Easy Mode: the beta, the stores (kroger.js,
-                      walmart.js) and the lock on store tokens (tokenbox.js)
+                      walmart.js), the lock on store tokens (tokenbox.js) and the
+                      everyone-has-voted notification (notify.js)
 firebase.json         emulator ports, the rules file, Hosting headers and the route
                       to the store sign-in's return address
 scripts/build-site.mjs  copies the served files into dist/ for Hosting

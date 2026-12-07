@@ -565,3 +565,52 @@ test("deleting the family takes its Plus record and its store sign-in with it", 
   b.delete(doc(mom, "households", HID, "members", "mom"));
   await assertSucceeds(b.commit());
 });
+
+test("a phone's notification address is its own: only it can read or write it, and nobody can list a family's", async () => {
+  await startBatch(as("mom"), "mom");
+  await join(as("kid"), "kid");
+  await startBatch(as("bob"), "bob", HID2, CODE2);
+  const TOKEN = "fGx1_abc-DEF:APA91b" + "Z".repeat(140);
+  const mine = (db, uid = "mom", hid = HID) => doc(db, "households", hid, "notify", uid);
+  const good = { token: TOKEN, allVoted: true, updatedAt: NOW };
+
+  // Its own, in its own family, and nothing but the three fields.
+  await assertSucceeds(setDoc(mine(as("mom")), good));
+  await assertSucceeds(setDoc(mine(as("mom")), { token: TOKEN, allVoted: true }));
+  await assertSucceeds(getDoc(mine(as("mom"))));
+  await assertFails(setDoc(mine(as("mom")), { ...good, extra: 1 }));
+  await assertFails(setDoc(mine(as("mom")), { ...good, allVoted: false }));
+  await assertFails(setDoc(mine(as("mom")), { ...good, token: "" }));
+  await assertFails(setDoc(mine(as("mom")), { ...good, token: "x".repeat(4097) }));
+  await assertFails(setDoc(mine(as("mom")), { ...good, token: 12345 }));
+  await assertFails(setDoc(mine(as("mom")), { allVoted: true }));
+
+  // Not another phone's, even in the same family; not in a family it is not in.
+  await assertFails(setDoc(mine(as("kid"), "mom"), good));
+  await assertFails(getDoc(mine(as("kid"), "mom")));
+  await assertFails(setDoc(mine(as("bob"), "bob"), good));
+  await assertFails(setDoc(mine(as("eve"), "eve"), good));
+  await assertFails(getDoc(mine(as("bob"), "mom")));
+  await assertFails(getDoc(mine(anon(), "mom")));
+  for (const db of [as("mom"), as("kid"), as("bob"), anon()]) {
+    await assertFails(getDocs(collection(db, "households", HID, "notify")));
+  }
+
+  // Another family cannot delete it; a member can; a phone can delete its
+  // own even after it has left.
+  await assertFails(deleteDoc(mine(as("bob"), "mom")));
+  await assertFails(deleteDoc(mine(anon(), "mom")));
+  await assertSucceeds(setDoc(mine(as("kid"), "kid"), good));
+  await assertSucceeds(deleteDoc(mine(as("mom"), "kid")));
+  await assertSucceeds(setDoc(mine(as("kid"), "kid"), good));
+  await assertSucceeds(deleteDoc(doc(as("kid"), "households", HID, "members", "kid")));
+  await assertFails(setDoc(mine(as("kid"), "kid"), good));
+  await assertSucceeds(deleteDoc(mine(as("kid"), "kid")));
+
+  // The record of what has been announced, and of what was sent, is the server's.
+  for (const db of [as("mom"), as("bob"), anon()]) {
+    await assertFails(getDoc(doc(db, "households", HID, "private", "notify")));
+    await assertFails(setDoc(doc(db, "households", HID, "private", "notify"), { allVotedWeek: "2026-11-15" }));
+    await assertFails(getDocs(collection(db, "config", "pushLog", "sent")));
+  }
+});

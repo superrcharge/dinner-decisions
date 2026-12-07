@@ -3,7 +3,9 @@
 //
 // The page talks to Firestore directly for everything else. These functions
 // exist for what a phone must not do itself: decide who has Easy Mode, and
-// talk to the grocery stores with keys the page must not hold.
+// talk to the grocery stores with keys the page must not hold. One more thing
+// only a server can do: tell a phone that is not looking that everyone has
+// voted (votesChanged, at the end of "the beta" below).
 //
 // A store the list can be sent to comes from a provider. Each provider
 // answers the same three questions (which stores are near a ZIP code, which
@@ -31,13 +33,15 @@
 import crypto from "node:crypto";
 import { initializeApp } from "firebase-admin/app";
 import { getFirestore, FieldValue } from "firebase-admin/firestore";
+import { getMessaging } from "firebase-admin/messaging";
 import { onCall, onRequest, HttpsError } from "firebase-functions/v2/https";
-import { onDocumentDeleted } from "firebase-functions/v2/firestore";
+import { onDocumentDeleted, onDocumentWritten } from "firebase-functions/v2/firestore";
 import { setGlobalOptions, logger } from "firebase-functions/v2";
 import { defineSecret, defineString } from "firebase-functions/params";
 import { walmartClient, itemKey, DEFAULT_BASE as WALMART_DEFAULT_BASE } from "./walmart.js";
 import { krogerClient, searchTerm, cartUrl, pkce, KrogerError, DEFAULT_BASE as KROGER_DEFAULT_BASE } from "./kroger.js";
 import { seal, open } from "./tokenbox.js";
+import { everyoneVoted, currentWeek, tokenOk, allVotedMessage, deadToken } from "./notify.js";
 
 initializeApp();
 const db = getFirestore();
@@ -65,6 +69,10 @@ const KROGER_BASE = defineString("KROGER_BASE", { default: KROGER_DEFAULT_BASE }
 const KROGER_REDIRECT = defineString("KROGER_REDIRECT", { default: "https://dinnerdecisions.app/store/kroger/callback" });
 const APP_URL = defineString("APP_URL", { default: "https://dinnerdecisions.app/" });
 const STORE_PROVIDERS = defineString("STORE_PROVIDERS", { default: "kroger" });
+// Where a notification goes: "fcm" is Firebase Cloud Messaging, to real
+// phones. The emulator has no phones to reach, so tests and the local demo
+// set "log", which writes down what would have been sent (config/pushLog).
+const PUSH_SINK = defineString("PUSH_SINK", { default: "fcm" });
 
 const STORE_SECRETS = [WALMART_CONSUMER_ID, WALMART_PRIVATE_KEY, KROGER_CLIENT_ID, KROGER_CLIENT_SECRET, KROGER_TOKEN_KEY];
 const KROGER_SECRETS = [KROGER_CLIENT_ID, KROGER_CLIENT_SECRET, KROGER_TOKEN_KEY];
@@ -221,7 +229,77 @@ export const familyDeleted = onDocumentDeleted("households/{hid}", async (event)
   await signOutAll(hid);
   await freeSpot(hid);
   await db.doc(`households/${hid}/private/usage`).delete();
+  // Its phones' notification addresses, which no phone can list.
+  const addresses = await db.collection(`households/${hid}/notify`).get();
+  await Promise.all(addresses.docs.map((d) => d.ref.delete()));
+  await db.doc(`households/${hid}/private/notify`).delete();
 });
+
+/* ---------------- everyone has voted ---------------- */
+
+// A phone that runs Manage can ask to be told when the whole family has
+// voted. It keeps its notification address in notify/<its own id>, which
+// only it can read. Every vote lands here; when one completes the week,
+// those phones are told, once per family per week (private/notify holds the
+// week already announced, so two last votes at the same moment send one
+// message, and a vote taken back and put back sends none).
+//
+// It is free for every family, not part of Easy Mode. A family with nobody
+// asking costs one small read per vote and stops there.
+export const votesChanged = onDocumentWritten("households/{hid}/votes/{id}", async (event) => {
+  const after = event.data && event.data.after;
+  if (!after || !after.exists) return;      // a vote taken away never completes a week
+  const hid = event.params.hid;
+  const weekId = String(after.get("weekId") || "");
+  if (!currentWeek(weekId)) return;
+
+  const house = db.doc(`households/${hid}`);
+  const wanted = await house.collection("notify").where("allVoted", "==", true).limit(50).get();
+  if (wanted.empty) return;
+
+  const [people, votes] = await Promise.all([
+    house.collection("people").get(),
+    house.collection("votes").where("weekId", "==", weekId).get()
+  ]);
+  if (!everyoneVoted(people.docs.map((d) => ({ id: d.id })), votes.docs.map((d) => d.data()))) return;
+
+  const mark = house.collection("private").doc("notify");
+  const first = await db.runTransaction(async (tx) => {
+    const m = await tx.get(mark);
+    if (m.exists && m.get("allVotedWeek") === weekId) return false;
+    tx.set(mark, { allVotedWeek: weekId, at: new Date().toISOString() });
+    return true;
+  });
+  if (!first) return;
+
+  // Only phones still in the family, with an address that could be real. A
+  // phone that left without tidying up is forgotten here.
+  const members = new Set((await house.collection("members").get()).docs.map((d) => d.id));
+  const targets = [];
+  for (const d of wanted.docs) {
+    if (members.has(d.id) && tokenOk(d.get("token"))) targets.push({ ref: d.ref, token: d.get("token") });
+    else await d.ref.delete();
+  }
+  if (targets.length) await push(hid, targets, allVotedMessage(APP_URL.value()));
+});
+
+async function push(hid, targets, msg) {
+  if (PUSH_SINK.value() === "log") {
+    await db.collection("config/pushLog/sent").add({
+      hid, tokens: targets.map((t) => t.token), title: msg.title, body: msg.body, link: msg.link, at: new Date().toISOString()
+    });
+    return;
+  }
+  const sent = await getMessaging().sendEachForMulticast({
+    tokens: targets.map((t) => t.token),
+    notification: { title: msg.title, body: msg.body },
+    // One notification, replaced rather than stacked; a tap opens the app.
+    webpush: { notification: { icon: msg.icon, tag: "all-voted" }, fcmOptions: { link: msg.link } }
+  });
+  await Promise.all(sent.responses.map((r, i) =>
+    !r.success && deadToken(r.error && r.error.code) ? targets[i].ref.delete() : null));
+  logger.info("everyone-has-voted sent", { hid, sent: sent.successCount, failed: sent.failureCount });
+}
 
 /* ---------------- a family's stores ---------------- */
 
