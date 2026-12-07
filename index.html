@@ -968,6 +968,60 @@
 
   .ing-empty { font-size: 13px; color: var(--ink-faint); padding: 2px 0 4px; }
 
+  /* The family's own ingredients, from its other meals. Nothing shows until
+     something is typed, then only the ones that match: one tap adds one,
+     spelled the way it already is, so the shopping list merges it. */
+  .ing-suggest { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 8px; }
+  .ing-suggest:empty { display: none; }
+
+  .ing-pick {
+    font: inherit;
+    font-size: 13px;
+    text-align: left;
+    color: var(--ink-muted);
+    background: none;
+    border: 1px solid var(--line);
+    border-radius: var(--r-pill);
+    padding: 6px 12px;
+    cursor: pointer;
+    overflow-wrap: anywhere;
+  }
+
+  .ing-pick:hover { color: var(--accent); border-color: var(--accent); }
+
+  /* + Ingredient and + From Pantry side by side, on a line of their own
+     under the meal's name. The line is the full width of the row, not just
+     the name's column, so the two fit beside each other on a phone. The
+     35px indent is the one the name uses. */
+  .row-open { flex-wrap: wrap; row-gap: 0; }
+  .pill-row { flex: 0 0 100%; display: flex; flex-wrap: wrap; gap: 0 6px; padding-left: 35px; }
+
+  /* Pantry: one row each, a check on the ones the meal has. */
+  .saved-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
+    font: inherit;
+    font-size: 15px;
+    text-align: left;
+    color: var(--ink);
+    background: none;
+    border: 0;
+    border-bottom: 1px solid var(--line);
+    padding: 11px 4px;
+    cursor: pointer;
+  }
+
+  .saved-row:last-child { border-bottom: 0; }
+  .saved-row:hover { color: var(--accent); }
+  .saved-name { min-width: 0; overflow-wrap: anywhere; }
+  .saved-mark { flex: none; width: 22px; text-align: center; font-weight: 600; color: var(--ink-faint); }
+  .saved-row.is-on .saved-mark { color: var(--accent); }
+  .saved-find { flex: none; }
+  .saved-find input { flex: 1; min-width: 0; }
+
   /* ---------- grocery list ---------- */
 
   .buy { display: flex; flex-direction: column; }
@@ -1815,7 +1869,7 @@
     localPicks: [],
     saveTimers: {},     // person id -> that person's pending vote write
     pendingPicks: {},   // person id -> picks tapped but not yet written
-    openMeals: {},      // meal ids whose ingredient panel is expanded, in Manage
+    openMeals: {},      // the meal whose ingredient panel is expanded, in Manage (one at a time)
     plus: null,         // billing/plan: { status } while the family has Easy Mode
     stores: {},         // stores/<chain>: the store the family picked at each chain
     links: {},          // links/<chain>: true while the family is signed in to that store account
@@ -2947,11 +3001,57 @@
       '<div class="ing-form">' +
       '<input type="text" id="ingInput-' + esc(m.id) + '" placeholder="Add an ingredient&hellip;" autocomplete="off" maxlength="60" data-ingfor="' + esc(m.id) + '">' +
       '<button class="btn btn-quiet btn-tiny" type="button" data-addingrgo="' + esc(m.id) + '">Add</button>' +
-      "</div></div>";
+      "</div>" +
+      '<div class="ing-suggest" id="ingSuggest-' + esc(m.id) + '" role="group" aria-label="Ingredients from your other meals"></div>' +
+      "</div>";
   }
 
   function mealById(id) {
     return S.meals.filter(function (m) { return m.id === id; })[0];
+  }
+
+  // The family's ingredient list is its meals: every ingredient on any meal,
+  // the ones on the most meals first. Nothing extra is stored, so every
+  // phone in the family has it, and an ingredient no meal uses any more
+  // drops out with its typos.
+  function familyIngredients() {
+    var seen = {};
+    var list = [];
+    S.meals.forEach(function (m) {
+      (m.ingredients || []).forEach(function (name) {
+        var k = name.toLowerCase();
+        if (seen[k]) { seen[k].count++; return; }
+        seen[k] = { name: name, count: 1 };
+        list.push(seen[k]);
+      });
+    });
+    return list.sort(function (a, b) { return b.count - a.count || a.name.localeCompare(b.name); });
+  }
+
+  // What to offer under one meal's box while something is being typed: the
+  // family's ingredients that match it and are not on this meal yet. An empty
+  // box offers nothing (Mike's call, Dec 6, 2026): a family with a hundred
+  // ingredients should not see them under every meal. The whole list is one
+  // tap away, behind + From Pantry.
+  function ingredientPicks(m, typed) {
+    var q = String(typed || "").trim().replace(/\s+/g, " ").toLowerCase();
+    if (!q) return [];
+    var have = {};
+    (m.ingredients || []).forEach(function (x) { have[x.toLowerCase()] = true; });
+    return familyIngredients().filter(function (x) {
+      var k = x.name.toLowerCase();
+      return !have[k] && k.indexOf(q) !== -1;
+    }).slice(0, 5);
+  }
+
+  function fillIngredientPicks(id) {
+    var box = $("ingSuggest-" + id);
+    var input = $("ingInput-" + id);
+    var m = mealById(id);
+    if (!box || !input || !m) return;
+    box.innerHTML = ingredientPicks(m, input.value).map(function (x) {
+      return '<button class="ing-pick" type="button" data-ingpick="' + esc(id) + '" data-name="' + esc(x.name) + '">' + esc(x.name) + "</button>";
+    }).join("");
   }
 
   function writeIngredients(m, next) {
@@ -2960,7 +3060,69 @@
       .catch(function (e) { console.warn("ingredient write failed", e); });
   }
 
-  function addIngredient(id, raw) {
+  /* ---- Pantry: the family's whole list of ingredients, for one meal ---- */
+
+  // `names` is the list as it stood when the box opened, so a row that is
+  // unticked stays where it is and can be ticked again, even when this meal
+  // was the only one using it.
+  var SAVED = { meal: "", names: [] };
+
+  function openSaved(id) {
+    var m = mealById(id);
+    if (!m) return;
+    SAVED.meal = id;
+    // Open the meal behind the list, so what was ticked is there to see
+    // when the list closes.
+    S.openMeals = {};
+    S.openMeals[id] = true;
+    render();
+    SAVED.names = familyIngredients().map(function (x) { return x.name; })
+      .sort(function (a, b) { return a.localeCompare(b); });
+    openDialog("Pantry",
+      '<div class="dialog-head"><h2 class="dialog-title">Pantry</h2>' + closeX() + "</div>" +
+      '<div class="menu-note">Tap the ones ' + esc(m.name) + " needs. Your pantry is every ingredient on your family&rsquo;s meals.</div>" +
+      '<div class="menu-form saved-find"><input type="text" id="savedFind" placeholder="Find an ingredient&hellip;" aria-label="Find an ingredient" autocomplete="off" maxlength="60"></div>' +
+      '<div class="store-body" id="savedList"></div>' +
+      errorLine() + cancelRow("Done"), null, "dialog-tall");
+    drawSaved();
+  }
+
+  function drawSaved() {
+    var box = $("savedList");
+    if (!box) return;
+    var m = mealById(SAVED.meal);
+    if (!m) return;
+    var q = String(($("savedFind") || {}).value || "").trim().replace(/\s+/g, " ").toLowerCase();
+    var have = {};
+    (m.ingredients || []).forEach(function (x) { have[x.toLowerCase()] = true; });
+    var list = SAVED.names.filter(function (name) { return !q || name.toLowerCase().indexOf(q) !== -1; });
+    box.innerHTML = list.length
+      ? list.map(function (name) {
+          var on = !!have[name.toLowerCase()];
+          return '<button class="saved-row' + (on ? " is-on" : "") + '" type="button" aria-pressed="' + on + '" data-saved="' + esc(name) + '">' +
+            '<span class="saved-name">' + esc(name) + '</span><span class="saved-mark" aria-hidden="true">' + (on ? "&#10003;" : "+") + "</span></button>";
+        }).join("")
+      : '<p class="store-wait">Nothing in your pantry matches that.</p>';
+  }
+
+  // A tap puts the ingredient on the meal; a second tap takes it off again.
+  function toggleSaved(name) {
+    var m = mealById(SAVED.meal);
+    if (!m) return;
+    dialogError("");
+    var ing = m.ingredients || [];
+    var at = -1;
+    ing.forEach(function (x, i) { if (x.toLowerCase() === name.toLowerCase()) at = i; });
+    if (at !== -1) removeIngredient(m.id, at);
+    else if (ing.length >= 20) return dialogError("A meal holds up to 20 ingredients.");
+    else addIngredient(m.id, name, true);
+    drawSaved();
+  }
+
+  // `picked` is a tap on one of the family's ingredients rather than typing:
+  // the cursor is not put back in the box, so a phone's keyboard does not
+  // jump up between taps.
+  function addIngredient(id, raw, picked) {
     var m = mealById(id);
     if (!m) return;
     var name = String(raw || "").trim().replace(/\s+/g, " ");
@@ -2976,7 +3138,11 @@
     writeIngredients(m, ing);
     render();
     var el = $("ingInput-" + id);
-    if (el) { el.value = ""; el.focus(); }
+    if (el) {
+      el.value = "";
+      if (!picked) el.focus();
+      fillIngredientPicks(id);
+    }
   }
 
   function removeIngredient(id, index) {
@@ -2994,10 +3160,13 @@
   // tapping the pill. An affordance you cannot reverse is a trap when the tap
   // was an accident. The pill differs only in putting the cursor in the box
   // on the way open.
+  //
+  // One meal is open at a time (Mike's call, Dec 6, 2026): opening one closes
+  // whichever was open, so there is only ever one ingredient box on screen.
   function toggleMeal(id, focusInput) {
     var wasOpen = !!S.openMeals[id];
-    if (wasOpen) delete S.openMeals[id];
-    else S.openMeals[id] = true;
+    S.openMeals = {};
+    if (!wasOpen) S.openMeals[id] = true;
     render();
 
     if (!wasOpen && focusInput) {
@@ -3034,20 +3203,26 @@
     if (!S.meals.length) {
       mr.innerHTML = '<div class="empty">The meal list is empty.</div>';
     } else {
+      var pantry = familyIngredients().length > 0;
       mr.innerHTML = S.meals.slice().sort(byName).map(function (m) {
         var ing = m.ingredients || [];
         var open = !!S.openMeals[m.id];
 
         return '<div class="row-group"><div class="row row-open" data-expand="' + esc(m.id) + '"><div class="row-name">' +
           '<span class="row-icon" aria-hidden="true">' + iconFor(m.name, m.icon) + "</span>" +
-          '<button class="row-tap" type="button" data-expand="' + esc(m.id) + '" aria-expanded="' + open + '">' + esc(m.name) + "</button>" +
-          (ing.length ? ' <span class="row-sub">' + ing.length + "</span>" : "") +
-          '<button class="pill-add" type="button" data-addingr="' + esc(m.id) + '">+ Ingredient</button>' +
+          '<button class="row-tap" type="button" data-expand="' + esc(m.id) + '" aria-expanded="' + open + '">' + esc(m.name) +
+          // Inside the name's button, so on a phone the count stays beside the
+          // last word of a wrapped name instead of dropping to a line of its own.
+          (ing.length ? ' <span class="row-sub">' + ing.length + "</span>" : "") + "</button>" +
           "</div>" +
           '<div class="row-actions">' +
           '<button class="btn btn-quiet btn-tiny" type="button" data-seticon="' + esc(m.id) + '">Icon</button>' +
           '<button class="btn btn-quiet btn-tiny" type="button" data-rename="' + esc(m.id) + '">Rename</button>' +
           '<button class="btn btn-quiet btn-tiny" type="button" data-remove="' + esc(m.id) + '">Remove</button>' +
+          "</div>" +
+          '<div class="pill-row">' +
+          '<button class="pill-add" type="button" data-addingr="' + esc(m.id) + '">+ Ingredient</button>' +
+          (pantry ? '<button class="pill-add" type="button" data-savedfor="' + esc(m.id) + '">+ From Pantry</button>' : "") +
           "</div></div>" +
           (open ? ingredientPanel(m, ing) : "") +
           "</div>";
@@ -3057,6 +3232,9 @@
         var box = $("ingInput-" + id);
         if (box) box.value = drafts[id];
       });
+      Object.keys(S.openMeals).forEach(fillIngredientPicks);
+      // The Pantry may be open over this; keep its ticks true.
+      drawSaved();
       if (typing && $("ingInput-" + typing)) $("ingInput-" + typing).focus();
     }
 
@@ -4938,7 +5116,7 @@
 
   document.addEventListener("click", function (ev) {
     var t = ev.target.closest
-      ? ev.target.closest("[data-meal],[data-unpick],[data-plan],[data-keep],[data-dismiss],[data-rename],[data-seticon],[data-remove],[data-rmperson],[data-person],[data-expand],[data-addingr],[data-addingrgo],[data-rmingr],[data-pickstore],[data-storechange],[data-storepick],[data-accounts],[data-acctconnect],[data-acctsignin],[data-acctdrop],[data-sendto]")
+      ? ev.target.closest("[data-meal],[data-unpick],[data-plan],[data-keep],[data-dismiss],[data-rename],[data-seticon],[data-remove],[data-rmperson],[data-person],[data-expand],[data-addingr],[data-addingrgo],[data-ingpick],[data-savedfor],[data-saved],[data-rmingr],[data-pickstore],[data-storechange],[data-storepick],[data-accounts],[data-acctconnect],[data-acctsignin],[data-acctdrop],[data-sendto]")
       : null;
 
     if (t) {
@@ -4976,6 +5154,9 @@
       if (d.expand) return toggleMeal(d.expand, false);
       if (d.addingr) return toggleMeal(d.addingr, true);
       if (d.addingrgo) return addIngredient(d.addingrgo, ($("ingInput-" + d.addingrgo) || {}).value);
+      if (d.ingpick) return addIngredient(d.ingpick, d.name, true);
+      if (d.savedfor) return openSaved(d.savedfor);
+      if (d.saved) return toggleSaved(d.saved);
       if (d.rmingr) return removeIngredient(d.rmingr, parseInt(d.i, 10));
       if (d.pickstore) return chooseStore(parseInt(d.pickstore, 10));
       if (d.accounts) return openAccounts();
@@ -5084,6 +5265,9 @@
     if (ev.target.id === "deleteConfirm") $("deleteGo").disabled = !deleteArmed();
     if (ev.target.id === "joinCode") formatCodeInput(ev.target);
     if (ev.target.id === "joinCode" || ev.target.id === "startFamily" || ev.target.id === "startName" || ev.target.id === "storeZip") dialogError("");
+    // Typing in an ingredient box narrows the family's ingredients under it.
+    if (ev.target.dataset && ev.target.dataset.ingfor) fillIngredientPicks(ev.target.dataset.ingfor);
+    if (ev.target.id === "savedFind") drawSaved();
   });
 
   /* ---------------- boot ---------------- */

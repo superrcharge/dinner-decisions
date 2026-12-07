@@ -320,6 +320,101 @@ test("a planned meal nobody is voting for any more leaves the plan and the shopp
   noErrors(ana, ben);
 });
 
+test("the pantry: matches while typing, and the family's whole list one tap away", async ({ browser }) => {
+  const ana = await phone(browser);
+  await startFamily(ana, "The Riveras", "Ana");
+  await ana.click("#starterBtn");
+  await expect(ana.locator(".tile")).toHaveCount(16);
+  await ana.click("#tab-manage");
+
+  // A family with no ingredients yet has an empty pantry: no button, no matches.
+  await ana.click('[data-addingr="chili"]');
+  await expect(ana.locator('[data-savedfor="chili"]')).toHaveCount(0);
+  for (const g of ["Ground beef", "Onion", "Shredded cheddar"]) {
+    await ana.fill("#ingInput-chili", g);
+    await ana.click('[data-addingrgo="chili"]');
+  }
+  await expect(ana.locator('[data-savedfor="chili"]')).toHaveText("+ From Pantry");
+
+  // Opening another meal closes the one that was open: one ingredient box
+  // on screen at a time.
+  await ana.click('[data-addingr="tacos"]');
+  await expect(ana.locator("[data-ingfor]")).toHaveCount(1);
+  await expect(ana.locator("#ingInput-tacos")).toBeFocused();
+  await expect(ana.locator('button[data-expand="chili"]')).toHaveAttribute("aria-expanded", "false");
+
+  // An empty box shows nothing under it, however much is in the pantry.
+  const tacos = ana.locator("#ingSuggest-tacos .ing-pick");
+  await expect(ana.locator("#ingSuggest-tacos")).toBeHidden();
+
+  // Typing shows only what matches, whatever the capitals.
+  await ana.fill("#ingInput-tacos", "CHED");
+  await expect(tacos).toHaveText(["Shredded cheddar"]);
+  await ana.fill("#ingInput-tacos", "zzz");
+  await expect(ana.locator("#ingSuggest-tacos")).toBeHidden();
+
+  // One tap adds it spelled as it already is, clears what was typed, and
+  // leaves the keyboard where it was.
+  await ana.fill("#ingInput-tacos", "ched");
+  await tacos.first().click();
+  await expect(ana.locator("#ingInput-tacos")).toHaveValue("");
+  await expect(ana.locator("#ingInput-tacos")).not.toBeFocused();
+  await expect(ana.locator("#ingSuggest-tacos")).toBeHidden();
+  const hid = await ana.evaluate(() => localStorage.getItem("dinner.householdId"));
+  const saved = async (id) => {
+    const meal = await stored(`households/${hid}/meals/${id}`);
+    const list = meal && meal.fields && meal.fields.ingredients && meal.fields.ingredients.arrayValue.values;
+    return (list || []).map((v) => v.stringValue);
+  };
+  await expect.poll(() => saved("tacos")).toEqual(["Shredded cheddar"]);
+
+  // A meal is never offered what it already has.
+  await ana.fill("#ingInput-tacos", "d");
+  await expect(tacos).toHaveText(["Ground beef"]);
+
+  // The ones on the most meals come first.
+  await ana.click('[data-addingr="pizza"]');
+  await expect(ana.locator("[data-ingfor]")).toHaveCount(1);
+  await ana.fill("#ingInput-pizza", "d");
+  await expect(ana.locator("#ingSuggest-pizza .ing-pick")).toHaveText(["Shredded cheddar", "Ground beef"]);
+  await ana.fill("#ingInput-pizza", "");
+
+  // + From Pantry opens the family's whole list, A to Z, with a tick on
+  // what this meal already has.
+  await ana.click('[data-savedfor="pizza"]');
+  await expect(ana.locator("#dialog .dialog-title")).toHaveText("Pantry");
+  await expect(ana.locator("#dialog .menu-note")).toContainText("Pizza");
+  const rows = ana.locator("#savedList .saved-row");
+  await expect(rows.locator(".saved-name")).toHaveText(["Ground beef", "Onion", "Shredded cheddar"]);
+  await expect(ana.locator('#savedList .saved-row[aria-pressed="true"]')).toHaveCount(0);
+
+  // A tap adds one, a second tap takes it off again, and the list stays put.
+  await rows.nth(1).click();
+  await rows.nth(2).click();
+  await expect(ana.locator('#savedList .saved-row[aria-pressed="true"] .saved-name')).toHaveText(["Onion", "Shredded cheddar"]);
+  await expect.poll(() => saved("pizza")).toEqual(["Onion", "Shredded cheddar"]);
+  await rows.nth(1).click();
+  await expect(ana.locator('#savedList .saved-row[aria-pressed="true"] .saved-name')).toHaveText(["Shredded cheddar"]);
+  await expect.poll(() => saved("pizza")).toEqual(["Shredded cheddar"]);
+
+  // Finding one narrows the list; nothing matching says so.
+  await ana.fill("#savedFind", "BEEF");
+  await expect(rows.locator(".saved-name")).toHaveText(["Ground beef"]);
+  await ana.fill("#savedFind", "zzz");
+  await expect(ana.locator("#savedList")).toHaveText("Nothing in your pantry matches that.");
+  await ana.click("#dlgCancel");
+  await expect(ana.locator("#dialog")).toHaveCount(0);
+  await expect(ana.locator('[aria-label="Remove Shredded cheddar"][data-rmingr="pizza"]')).toBeVisible();
+
+  // An ingredient no meal uses any more leaves the pantry.
+  await ana.click('[data-addingr="chili"]');
+  await ana.click('[aria-label="Remove Onion"]');
+  await ana.click('[data-savedfor="chili"]');
+  await expect(rows.locator(".saved-name")).toHaveText(["Ground beef", "Shredded cheddar"]);
+
+  noErrors(ana);
+});
+
 test("on an iPhone, Print hands the share sheet a PDF of the list", async ({ browser }) => {
   // A home-screen app on iPhone ignores window.print(), so there Print has
   // to go through the share sheet instead.
