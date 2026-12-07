@@ -4,7 +4,7 @@ Dinner Decisions for Android and iPhone is the website wrapped with Capacitor, b
 This folder holds the drafts the two stores ask for.
 Both store accounts exist since Dec 5, 2026 (see "Store accounts" below).
 The Android app is on Google Play's internal test track since the same day, and its first production release, for the United States, was sent to Google for review that day too (see "Google Play Console state").
-The iPhone app's version 1.0 (build 1, uploaded from the MacBook) was sent to Apple for review by Mike on Dec 6, 2026 (see "App Store Connect state").
+The iPhone app's version 1.0 (build 1, uploaded from the MacBook) was sent to Apple for review by Mike on Dec 6, 2026 and approved the same day; it is on the App Store at https://apps.apple.com/us/app/dinner-decisions-family-vote/id6843452272 (see "App Store Connect state").
 
 | File | What it is |
 |---|---|
@@ -81,11 +81,12 @@ The name under the icon on the phone is still "Dinner Decisions" (`CFBundleDispl
 | Version release | Left at Apple's default, "Automatically release this version" after approval. |
 | App Compliance | Nothing answered: the two China mainland items do not apply to a United States only app, and the Digital Services Act set-up is only needed to sell in the EU. |
 
-Sent for review on Dec 6, 2026: Mike clicked "Add for Review" himself after the phone checks, and the version shows "Waiting for Review".
+Approved on Dec 6, 2026, a few hours after Mike clicked "Add for Review" himself after the phone checks.
+Apple's "approved for distribution" mail arrived in the mikecharge10 inbox, App Store Connect shows "1.0 Ready for Distribution", and the public page was up the same evening: https://apps.apple.com/us/app/dinner-decisions-family-vote/id6843452272 (Free, 4+, Food & Drink, 3.6 MB, developer shown as Michael Charge until the LLC conversion).
 Earlier the same day: build 1 was processed by Apple within minutes of the upload ("Ready to Submit", no export compliance question asked), selected on the version page and saved; the review note and contact were filled in and saved.
-Version release is still Apple's default, so the app goes public in the United States as soon as Apple approves it.
-Watch the mikecharge10 inbox and the App Store Connect app for the result; a rejection comes with a message in App Review's Resolution Center on the version page.
-After approval, delete The Millers from the reviewer profile on the PC and start a new family for the next review (see "The reviewer family").
+Version release was Apple's default, automatic, so nothing had to be clicked after approval.
+Still to do: delete The Millers from the reviewer profile on the PC and start a new family for the next review (see "The reviewer family").
+The next version goes the same way: `DD_BUILD_NUMBER=2 mise run ios-release`, select the build on a new version page, send it for review.
 
 ### TestFlight
 
