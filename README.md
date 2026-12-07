@@ -122,7 +122,7 @@ Each provider answers the same three questions (which stores are near a ZIP code
 | Provider | Stores | How the list reaches the cart | Remembers chosen products | On |
 |---|---|---|---|---|
 | `kroger` | from the Kroger family: Kroger, Harris Teeter and Food 4 Less (one list, below) | the family signs in to its store account once, and the server adds the products to that cart | no | yes |
-| `walmart` | Walmart | a cart link opens on walmart.com with the products in it; no sign-in | yes | no, until Walmart's product search works |
+| `walmart` | Walmart | a cart link opens on walmart.com with the products in it; no sign-in | yes | yes (`functions/.env`, since Dec 6, 2026) |
 
 Prices are only ever shown for the one store a list is being sent to, never side by side across retailers.
 
