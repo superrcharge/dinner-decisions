@@ -522,6 +522,7 @@ mise run e2e                   # phones in a browser against the emulators
 They talk to a pretend Walmart (`tests/fake-walmart.mjs`) that checks every request's signature against a key pair made fresh for each run, and a pretend Kroger (`tests/fake-kroger.mjs`) with its own sign-in page, one-time codes and carts, so the real stores, the real keys and real shoppers' carts are never involved.
 
 `mise run store-demo -- --keys "<path to kroger.env>"` runs the same local app against the real Kroger family of stores instead of the pretend one, for a real sign-in and a real cart add before anything is deployed.
+Adding `--walmart "<folder with the Walmart key>"` turns the real Walmart on beside it, which needs no shopper sign-in.
 Families stay throwaway; only the store is real.
 The script's header says which two settings files it swaps while it runs and puts back when it stops.
 
