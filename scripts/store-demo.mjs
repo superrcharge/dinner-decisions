@@ -84,7 +84,6 @@ fs.writeFileSync(ENV_FILE,
   "KROGER_REDIRECT=http://localhost:3000/callback\n" +
   `APP_URL=${APP}\n` +
   "STORE_PROVIDERS=kroger\n" +
-  "STORE_LOGOS=on\n" +
   "WALMART_BASE=https://developer.api.walmart.com\n" +
   "WALMART_KEY_VERSION=1\n");
 

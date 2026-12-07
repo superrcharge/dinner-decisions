@@ -86,21 +86,9 @@ test("connect Harris Teeter once in Store Accounts; after that the cart button s
   await expect(ana.locator(".acct-name")).toHaveText(["Kroger", "Harris Teeter", "Food 4 Less", "Walmart"]);
   await expect(ana.locator(".acct-sub")).toHaveText(["Not connected", "Not connected", "Not connected", "Not connected"]);
   await expect(ana.locator("#acctList")).not.toContainText(/Ralphs|Fuel|Clinic|Jewel/);
-  // Each chain's own logo at the far left (logos are switched on for the
-  // tests), shown whole, and a + to connect it.
-  for (const [chain, file] of [["kroger", "kroger.svg"], ["hart", "harristeeter.svg"], ["food4less", "food4less.svg"]]) {
-    const logo = acct(ana, chain).locator(".acct-logo img");
-    await expect(logo).toHaveAttribute("src", "icons/stores/" + file);
-    await expect.poll(() => logo.evaluate((i) => i.complete && i.naturalWidth > 0)).toBe(true);
-    const fits = await logo.evaluate((i) => {
-      const box = i.parentElement.getBoundingClientRect(), img = i.getBoundingClientRect();
-      const ratio = (img.width / img.height) / (i.naturalWidth / i.naturalHeight);
-      return img.left >= box.left && img.right <= box.right && img.top >= box.top && img.bottom <= box.bottom && Math.abs(ratio - 1) < 0.03;
-    });
-    expect(fits, chain + " logo is whole and not stretched").toBe(true);
-    expect(await acct(ana, chain).evaluate((row) => row.firstElementChild.classList.contains("acct-logo"))).toBe(true);
-  }
-  await expect(acct(ana, "walmart").locator(".acct-logo")).toHaveCount(0);
+  // Names only, no store's logo (Mike's call, Dec 6, 2026), and a + to
+  // connect each one.
+  await expect(ana.locator("#dialog img")).toHaveCount(0);
   await expect(acct(ana, "hart").locator("[data-acctconnect]")).toHaveAttribute("aria-label", "Connect Harris Teeter");
   await expect(acct(ana, "hart").locator("[data-acctconnect] svg")).toHaveCount(1);
   await ana.click("#dlgCancel");
@@ -551,25 +539,6 @@ test("only the chains on the list are offered: a Ralphs is never shown, and noth
   await ana.click("#storeAdd");
   await expect(ana.locator(".store-done")).toHaveText("3 items are in your Food 4 Less cart.");
   await expect(ana.locator("#storeOpenCart")).toHaveAttribute("href", "https://www.food4less.com/cart");
-  noErrors(ana);
-});
-
-test("store logos are for the free beta: a family that pays sees the same stores by name, without logos", async ({ browser }) => {
-  const { ana, hid } = await easyFamily(browser);
-  await openAccounts(ana);
-  await expect(ana.locator(".acct-logo img")).toHaveCount(3);
-  await ana.click("#dlgCancel");
-
-  // The same family once it pays (written around the rules, as payments
-  // will). Kroger allows its logos only while Easy Mode makes no money.
-  await put(`households/${hid}/billing/plan`, { status: { stringValue: "active" }, since: { stringValue: "2026-12-05T00:00:00.000Z" } });
-  await openAccounts(ana);
-  await expect(ana.locator(".acct-name")).toHaveText(["Kroger", "Harris Teeter", "Food 4 Less", "Walmart"]);
-  await expect(ana.locator(".acct-logo")).toHaveCount(0);
-  await expect(ana.locator(".acct-logo-gap")).toHaveCount(0);
-  await expect(ana.locator("#acctList")).not.toHaveClass(/has-logos/);
-  await expect(acct(ana, "hart").locator("[data-acctconnect]")).toHaveAttribute("aria-label", "Connect Harris Teeter");
-  await ana.screenshot({ path: "test-results/screens/stores-accounts-paid-no-logos.png" });
   noErrors(ana);
 });
 
