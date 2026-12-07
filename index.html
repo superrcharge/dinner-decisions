@@ -2267,9 +2267,33 @@
     ref("meals/" + m.id).update({ name: next }).catch(function (e) { console.warn("rename failed", e); });
   }
 
+  // The week's plan: what the shopper added, less anything nobody is voting
+  // for any more (Mike's call, Dec 6, 2026: no votes, not in the plan). Before
+  // this, a planned meal that lost its last vote stayed in the plan and on the
+  // shopping list with no button left to take it out, because In plan only
+  // shows beside meals that have a vote.
+  //
+  // It is worked out from the votes each time rather than deleted when the
+  // vote goes, for two reasons. A vote taken back by accident can be put back
+  // and the meal returns. And a phone working from an old copy of the votes
+  // cannot erase part of the plan for everyone. The stored list drops such a
+  // meal the next time the shopper changes the plan (togglePlan), after which
+  // a new vote lists it under Add again.
+  //
+  // Until this week's votes have arrived the stored plan is shown as it is,
+  // so a slow start never shows an empty plan.
+  function planIds() {
+    if (!S.votesLoaded) return S.chosen.slice();
+    var voted = {};
+    S.votes.forEach(function (v) {
+      (v.mealIds || []).forEach(function (id) { voted[id] = true; });
+    });
+    return S.chosen.filter(function (id) { return voted[id]; });
+  }
+
   function togglePlan(id) {
     if (!S.admin || !S.connected) return;
-    var next = S.chosen.slice();
+    var next = planIds();
     var i = next.indexOf(id);
     if (i === -1) next.push(id); else next.splice(i, 1);
     S.chosen = next;
@@ -2533,7 +2557,7 @@
     var seen = {};
     var order = [];
 
-    S.chosen.forEach(function (id) {
+    planIds().forEach(function (id) {
       var m = mealById(id);
       if (!m) return;
       (m.ingredients || []).forEach(function (name) {
@@ -2555,10 +2579,11 @@
 
     // Admins only, and only once something is actually planned. Nothing here
     // at rest - no empty state, no heading, no chrome.
-    if (!S.admin || !S.chosen.length) { box.innerHTML = ""; return; }
+    var planned = planIds();
+    if (!S.admin || !planned.length) { box.innerHTML = ""; return; }
 
     var items = buyList();
-    var bare = S.chosen.map(mealById).filter(function (m) {
+    var bare = planned.map(mealById).filter(function (m) {
       return m && !(m.ingredients || []).length;
     });
 
@@ -2593,11 +2618,12 @@
   }
 
   // The week's meals in plan order, by name. Suggestions count, as they do on
-  // the Pick tab; a meal deleted since it was planned drops out.
+  // the Pick tab; a meal deleted since it was planned drops out, and so does
+  // one nobody is voting for any more (planIds).
   function plannedNames() {
     var names = {};
     pickable().forEach(function (m) { names[m.id] = m.name; });
-    return S.chosen.filter(function (id) { return names[id]; }).map(function (id) { return names[id]; });
+    return planIds().filter(function (id) { return names[id]; }).map(function (id) { return names[id]; });
   }
 
   /* ---------------- share and print ---------------- */
@@ -2890,8 +2916,9 @@
       $("tallyHint").textContent = S.admin
         ? "Ranked by votes. Tap Add to put one in this week’s plan."
         : "Ranked by how many people picked it.";
+      var inPlan = planIds();
       tally.innerHTML = rows.map(function (r) {
-        var planned = S.chosen.indexOf(r.id) !== -1;
+        var planned = inPlan.indexOf(r.id) !== -1;
         var btn = S.admin
           ? '<button class="tally-pick" type="button" data-plan="' + esc(r.id) + '">' + (planned ? "In plan" : "Add") + "</button>"
           : "";
