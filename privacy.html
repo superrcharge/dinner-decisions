@@ -352,6 +352,15 @@
         It is not a login and it is not tied to your name, phone number, or any other account.
         It is used only so the app can tell that a phone belongs to a family, and to record which phone started the family.</dd>
       </div>
+      <!-- LAWYER: added December 2026 with the "everyone has voted" notification.
+           It is the first thing the server sends to a phone. Off until turned on. -->
+      <div>
+        <dt>Notification address</dt>
+        <dd>Only if whoever runs the Manage tab turns on <span class="ui">Notify me when everyone has voted</span> on a phone.
+        Firebase Cloud Messaging gives that browser an address, and we keep it so we can send that phone the one notification, at most once a week.
+        It is not tied to your name, phone number, or any other account, and nobody else in the family can see it.
+        Turning the notification off, leaving the family, <span class="ui">Delete My Data</span>, or deleting the family removes it.</dd>
+      </div>
       <div>
         <dt>Dates and times</dt>
         <dd>When a family, meal or vote was created or changed, and when a phone joined.</dd>
@@ -411,7 +420,7 @@
          optional and which are required to pay. -->
 
     <h3>Kept only on your phone</h3>
-    <p>The browser on each phone also remembers a few things in its own storage, so the app opens quickly and knows who you are: which family the phone joined, who is picking on it, whether the Manage tab is unlocked there, and a copy of the family's lists.
+    <p>The browser on each phone also remembers a few things in its own storage, so the app opens quickly and knows who you are: which family the phone joined, who is picking on it, whether the Manage tab is unlocked there, whether the “everyone has voted” notification is on there, and a copy of the family's lists.
     Firebase keeps the phone's anonymous sign-in in the same place.
     This stays on the phone.
     <span class="ui">Delete My Data</span>, leaving the family, or clearing the website's data in your browser settings removes it.</p>
@@ -472,7 +481,8 @@
         <dd><strong>Cloud Firestore</strong> stores the family data listed above.
         <strong>Firebase Authentication</strong> creates and checks the anonymous device id.
         <strong>Firebase Hosting</strong> delivers the app's pages to your browser.
-        <strong>Cloud Functions</strong> runs our server for Easy Mode.
+        <strong>Cloud Functions</strong> runs our server for Easy Mode and for the “everyone has voted” notification.
+        <strong>Firebase Cloud Messaging</strong> delivers that notification to a phone that has turned it on.
         Google also delivers the fonts the app uses.
         Google's own handling of this data is described in the <a href="https://firebase.google.com/support/privacy">Firebase privacy and security page</a>.</dd>
       </div>
@@ -533,8 +543,8 @@
     <ul>
       <li><strong>Family data</strong> is kept while the family exists.
       Anyone in the family can change or remove a meal, ingredient or name at any time, and can clear the week's votes.</li>
-      <li><strong>When a family is deleted</strong> from the Manage tab, its meals, ingredients, names, votes, plans, invite code and list of phones are deleted straight away, for everyone.</li>
-      <li><strong>When a phone leaves</strong> a family, that phone is taken off the family's list of phones and the copy kept on the phone is cleared.
+      <li><strong>When a family is deleted</strong> from the Manage tab, its meals, ingredients, names, votes, plans, invite code and list of phones are deleted straight away, for everyone, and so is any notification address its phones had saved.</li>
+      <li><strong>When a phone leaves</strong> a family, that phone is taken off the family's list of phones, its notification address is deleted if it had one, and the copy kept on the phone is cleared.
       The family's own data stays, because the rest of the family still uses it.</li>
       <li><strong>When a phone uses Delete My Data</strong>, it leaves the family as above, and the name it was picking as is deleted with every vote made under that name, and so is the phone's anonymous device id.</li>
       <li><strong>The anonymous device id</strong> is no longer connected to any family once its phone has left or its family has been deleted.

@@ -10,6 +10,7 @@
 //     popup sign-in helper removed (below);
 //   - Capacitor's runtime is added, which is how the page learns it is
 //     running inside the app and reaches the native plugins.
+//   - the website's notification worker is left out (below).
 //
 //   node scripts/build-app.mjs        then  npx cap sync
 
@@ -24,6 +25,10 @@ execFileSync(process.execPath, ["scripts/build-site.mjs"], { stdio: "inherit" })
 
 rmSync(OUT, { recursive: true, force: true });
 cpSync("dist", OUT, { recursive: true });
+// The notification worker is for browsers. The apps never start it (the
+// switch is not shown in them) and it loads Firebase from gstatic.com, so it
+// stays out of the bundle.
+rmSync(OUT + "/firebase-messaging-sw.js");
 mkdirSync(OUT + "/vendor", { recursive: true });
 
 const compat = JSON.parse(readFileSync("node_modules/firebase-web-compat/package.json", "utf8")).version;
