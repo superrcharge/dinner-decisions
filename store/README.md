@@ -20,6 +20,7 @@ The iPhone app's version 1.0 (build 1, uploaded from the MacBook) was sent to Ap
 - `android/` and `ios/`: Capacitor 8 projects, app id `app.dinnerdecisions`, Android target API 36, iPhone only.
 - The app carries the website's own files (`www/`, made by `scripts/build-app.mjs` from `dist/`), with the Firebase SDK inside the app rather than loaded from Google.
 - Delete My Data, vote reminders (local notifications, Sundays at 9 AM, off by default), icon, splash and notification icon.
+- From version 1.1: "Notify me when everyone has voted" in Manage, the same switch as the website, sent by the server through Firebase Cloud Messaging (see "Everyone-has-voted notification in the apps").
 - The phone's own share sheet for Share, Android's print screen for Print (a PDF to the share sheet on iPhone), a haptic tap on a vote, invite links that open the app, and the stores' age signals for the state app-store laws.
 - `mise run android-debug` builds a debug APK on Windows.
 - `mise run android-release` builds the signed release bundle Google Play takes (`build/DinnerDecisions-release.aab`); see "Release signing".
@@ -141,6 +142,82 @@ This branch was merged into `main` the same day (pull request 2), so `main` matc
 A branch cut from `main` before that merge (`plus-beta`, `kroger-stores`) must take `main` in before any website deploy from it, or all of this comes back off the site, the link files included.
 The uploaded version 1 app carries its own copy of the privacy page with the old date (November 17, 2026); the next build picks up the new one.
 
+## Everyone-has-voted notification in the apps (Dec 7, 2026)
+
+Built on Dec 7, 2026 for version 1.1 of both apps; nothing is deployed and nothing new is in either store.
+The README's "Everyone-has-voted notification" section says what it does.
+This section is what the apps need for it and what is left.
+
+### What was built
+
+| Part | Where | State |
+|---|---|---|
+| The switch in the apps | `index.html`: `nativePush()`, `pushToken()`, `setNotify()`, `syncNotify()` | Same row, wording and Turn On / Turn Off buttons as the website; the address goes into the same `notify/<id>` document |
+| The plugin | `@capacitor-firebase/messaging` 8.7, in `android/` and `ios/` after `npx cap sync` | Chosen because it hands out a Firebase Cloud Messaging address on both phones; Capacitor's own push plugin gives an iPhone only Apple's address, which the server could not send to |
+| The server's message | `functions/notify.js`, `pushMessage` | One message with a browser part, an Android part and an iPhone part; a tap opens the app |
+| Android | `google-services.json`, and in `AndroidManifest.xml` the pot icon, the app's green and the channel "Everyone has voted" | Builds on the PC. On the Android emulator on Dec 7, 2026, Turn On in the real app got a real address from Cloud Messaging and saved it, and Android listed the channel (`mise run android-test`) |
+| iPhone | `GoogleService-Info.plist` (listed in the Xcode project), the `aps-environment` entitlement, two methods in `AppDelegate.swift` | Written on the PC, where an iPhone app cannot be built; not built yet |
+| Versions | Android `versionCode 2`, `versionName "1.1"`; iPhone `MARKETING_VERSION = 1.1`, build 1 | Set for the next upload of each |
+
+The plugin's README asks for a Swift package "symlink" setting in `capacitor.config.json`.
+It is not needed here and is left out: it works around two packages both called `app-check`, which only happens with the same author's App Check plugin, and it stops `npx cap sync` on Windows.
+Add it if `@capacitor-firebase/app-check` is ever installed.
+
+A phone that has never turned it on is not registered with Cloud Messaging at all (`firebase_messaging_auto_init_enabled` is false in the Android manifest, `FirebaseMessagingAutoInitEnabled` is false in `Info.plist`).
+Turn Off deletes the address from the family and asks Google to delete it, and we hold nothing after that.
+One limit: the plugin switches Cloud Messaging's automatic registration on the first time it gets an address and has no call to switch it back, so a phone that turned the notification on and then off may be given a fresh address by Google the next time the app opens.
+That address never leaves the phone; the app sends one to the family only while the switch is on.
+
+### Firebase project state
+
+Two apps were registered in the Firebase project `dinner-decisions-6af97` on Dec 7, 2026 with the Firebase command line, signed in as the project's owner.
+Before that the project had only the website.
+
+| App | Firebase app id | Settings file in git |
+|---|---|---|
+| Dinner Decisions (Android), package `app.dinnerdecisions` | `1:43719856083:android:7bea720f68723e64c3a926` | `android/app/google-services.json` |
+| Dinner Decisions (iPhone), bundle `app.dinnerdecisions`, App Store id `6843452272` | `1:43719856083:ios:d7cde8379ed201c6c3a926` | `ios/App/App/GoogleService-Info.plist` |
+
+Registering them made Google create, by itself, one API key for each app ("Android key" and "iOS key", auto created by Firebase) and the OAuth client ids named in the two files.
+Like the website's key they name the project and are not secrets; every copy of the app carries them.
+Nothing else in the project changed: no rules, functions, hosting or database.
+To undo it: Firebase console, Project settings, Your apps, remove the two apps, and delete the two keys in Google Cloud, APIs & Services, Credentials.
+
+### What only Mike can do
+
+In this order.
+Steps 1 to 3 can be done any time; nothing reaches a phone until the server functions are deployed (the README's "It needs the server").
+
+| # | What | Where | Why |
+|---|---|---|---|
+| 1 | Make an Apple Push Notifications key: Keys, +, tick "Apple Push Notifications service (APNs)", download the `.p8` file once, and note its Key ID | developer.apple.com, Certificates, Identifiers & Profiles, Keys | Firebase needs it to hand a message to Apple; without it an iPhone gets an address but never a notification |
+| 2 | Upload that `.p8` with its Key ID and the Team ID `WS7948G939`, under "APNs Authentication Key" for the iPhone app | Firebase console, Project settings, Cloud Messaging | One key serves both TestFlight and App Store builds |
+| 3 | Lock the two new API keys to their apps: the Android key to package `app.dinnerdecisions` with the SHA-1 fingerprints of the upload key and the Play app signing key (Play Console, App integrity, App signing shows both), the iOS key to bundle id `app.dinnerdecisions` | Google Cloud, APIs & Services, Credentials | They are public, like the browser key, and this is the same tightening that key got. Add the PC's debug fingerprint too (`keytool -list -v -keystore ~/.android/debug.keystore -storepass android`), or `mise run android-test` can no longer get an address |
+| 4 | Build and upload the iPhone app: `git pull`, `npm ci`, `mise run ios-release` | The MacBook (see "On the MacBook") | An iPhone app cannot be built on the PC |
+| 5 | Update the App Privacy answers: add Identifiers, **Device ID** (App Functionality, linked to the user, not used for tracking), then Publish | App Store Connect, App Privacy | The notification address is new data the iPhone app collects; `apple-privacy.md` has the row |
+| 6 | Build and upload the Android app: `mise run android-release`, then a new release with `build/DinnerDecisions-release.aab` | The PC, then Play Console | Google's Data safety answers do not change (`google-data-safety.md`) |
+| 7 | Send both new versions for review | App Store Connect and Play Console | Final submissions are Mike's |
+
+The first iPhone build may stop for one of these, all expected:
+
+- Xcode adds the Push Notifications capability to the App ID by itself (automatic signing with `-allowProvisioningUpdates`), as it did for the other two entitlements.
+- Xcode downloads the Firebase iOS SDK the first time and rewrites `ios/App/App.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved`; commit that file afterwards.
+- A build signed with a free Apple ID cannot carry `aps-environment`, the same limit as the other entitlements.
+
+### Proving it on real phones
+
+Not done yet; the tests reach no real phone.
+After the server functions are deployed and the builds are installed (TestFlight, Play internal testing):
+
+1. In Manage, tap Turn On beside "Notify me when everyone has voted" and allow notifications. The row says "This phone gets one notification a week, when the last person votes."
+2. Close the app. With the app open in front, no banner is shown on purpose.
+3. On another phone in the same family, cast the week's last vote.
+4. The first phone shows "Dinner Decisions: Everyone has voted. This week's dinners are ready to plan." within a few seconds; a tap opens the app.
+5. On Android, long-press the notification: its channel is "Everyone has voted", and its icon is the pot outline in the app's green.
+
+If an iPhone turns on but nothing arrives, look at the `votesChanged` log in the Firebase console.
+`messaging/third-party-auth-error` means the Apple key in step 2 is missing or wrong; the phone's address is kept, so it works as soon as the key is right.
+
 ## Release signing
 
 Google Play signs the app people install with its own key (Play App Signing); we sign each upload with an **upload key**.
@@ -239,6 +316,7 @@ Firebase Authentication's own "Authorized domains" list (Authentication, Setting
   The known iPhone sign-in problem is dealt with: Firebase Auth's compat SDK loads Google's popup sign-in helper (an iframe from `apis.google.com`) on phones, which is the known cause of slow or stuck sign-in inside iPhone apps.
   `scripts/build-app.mjs` removes that helper from the app's copy only (the change Firebase recommends for Capacitor); the Android device test and `mise run ios-test` check a fresh install signs in within seconds.
   A free team cannot carry the two entitlements in `App.entitlements`, so that device build used a local empty copy (never committed); the project file is unchanged.
+- **Everyone-has-voted notification in the apps: never run on a real phone.** The page's side is tested in a browser with a stand-in for the plugin, the server's message is checked against the Admin SDK, the settings files are checked against each other (`mise run app-test`), and in the real Android app on the emulator Turn On gets a real address (`mise run android-test`, passed Dec 7, 2026). No message has been sent to that address, because the server functions are not deployed. The iPhone side (entitlement, `AppDelegate.swift`, the Xcode project entry) was written on Windows and has not been compiled. See "Everyone-has-voted notification in the apps".
 - **iPhone: TestFlight build 1 on Dec 6, 2026**, the first signed store build, installed on Mike's iPhone from TestFlight.
   Mike ran the four checks left from Nov 20 (reminders Turn On with a test reminder, an invite link tapped in Messages opening the join screen, a fresh install signing in within seconds, and the notch, home bar, keyboard, dark mode, splash and icon) in his test family and reported them done; the details are not written down here, so ask him before relying on any one of them.
   The reviewer family (The Millers) was not joined from his phone.

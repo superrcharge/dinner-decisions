@@ -28,7 +28,7 @@ None is processed ephemerally: all of it is stored until deleted.
 |---|---|---|---|
 | Personal info: **Name** | First names on the family's "who is picking" list, and the first name stored with a suggestion | Required (choosing who is picking needs a name) | App functionality |
 | App activity: **Other user-generated content** | Family name, meals, icons, ingredients, suggestions, weekly votes and plan | Required | App functionality |
-| Device or other IDs: **Device or other IDs** | The random anonymous id Firebase Authentication gives each phone | Required | App functionality, Fraud prevention, security, and compliance (it is what the security rules check) |
+| Device or other IDs: **Device or other IDs** | The random anonymous id Firebase Authentication gives each phone. From version 1.1 also the notification address Firebase Cloud Messaging gives the app on a phone where "Notify me when everyone has voted" is turned on | Required | App functionality, Fraud prevention, security, and compliance (it is what the security rules check) |
 
 Everything else: **not collected**.
 That includes location, email, phone number, address, financial info, health, messages, photos and videos, audio, files, calendar, contacts, web browsing, app interactions, in-app search history, installed apps, crash logs, diagnostics, and advertising ID.
@@ -37,6 +37,8 @@ Notes for the reviewer field, if Play asks:
 
 - No analytics, crash reporting or advertising SDKs are in the app.
 - Vote reminders are local notifications scheduled on the phone; nothing about them is sent anywhere.
+- The "everyone has voted" notification (version 1.1) is sent through Firebase Cloud Messaging to a phone that turned it on. Its address falls under "Device or other IDs", which is already declared, so the form's answers do not change with version 1.1. The type stays "Required" because the anonymous id is; Play asks once per type, not per item.
+- Version 1.1 adds two permissions, both granted without asking: `ACCESS_NETWORK_STATE` and `com.google.android.c2dm.permission.RECEIVE`, which Cloud Messaging needs to receive a message. Neither needs a declaration in Play Console. (Read from the built apps with `aapt2 dump permissions` on Dec 7, 2026.)
 - The Play Age Signals answer is used only on the phone and is never stored or sent, so it is not "collected" in Google's terms.
 - Android's own backup may copy the app's local storage to the user's Google account; that is the user's backup, not data we collect.
 

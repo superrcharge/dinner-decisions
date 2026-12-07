@@ -41,7 +41,7 @@ import { defineSecret, defineString } from "firebase-functions/params";
 import { walmartClient, itemKey, DEFAULT_BASE as WALMART_DEFAULT_BASE } from "./walmart.js";
 import { krogerClient, searchTerm, cartUrl, pkce, KrogerError, DEFAULT_BASE as KROGER_DEFAULT_BASE } from "./kroger.js";
 import { seal, open } from "./tokenbox.js";
-import { everyoneVoted, currentWeek, tokenOk, allVotedMessage, deadToken } from "./notify.js";
+import { everyoneVoted, currentWeek, tokenOk, allVotedMessage, pushMessage, deadToken } from "./notify.js";
 
 initializeApp();
 const db = getFirestore();
@@ -290,14 +290,11 @@ async function push(hid, targets, msg) {
     });
     return;
   }
-  const sent = await getMessaging().sendEachForMulticast({
-    tokens: targets.map((t) => t.token),
-    notification: { title: msg.title, body: msg.body },
-    // One notification, replaced rather than stacked; a tap opens the app.
-    webpush: { notification: { icon: msg.icon, tag: "all-voted" }, fcmOptions: { link: msg.link } }
-  });
+  // One notification, replaced rather than stacked; a tap opens the app, on
+  // the website and in the store apps alike (notify.js, pushMessage).
+  const sent = await getMessaging().sendEachForMulticast(pushMessage(targets.map((t) => t.token), msg));
   await Promise.all(sent.responses.map((r, i) =>
-    !r.success && deadToken(r.error && r.error.code) ? targets[i].ref.delete() : null));
+    !r.success && deadToken(r.error && r.error.code, r.error && r.error.message) ? targets[i].ref.delete() : null));
   logger.info("everyone-has-voted sent", { hid, sent: sent.successCount, failed: sent.failureCount });
 }
 

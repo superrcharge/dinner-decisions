@@ -4,7 +4,8 @@
 // native app can show: the bundled page and SDK, the native plugins, the
 // share sheet, Android's print screen, haptics, invite links opening the
 // app, the stores' age signals, the notification permission prompt, a
-// notification actually posted, and the reminder's alarm set and cleared.
+// notification actually posted, the reminder's alarm set and cleared, and
+// the everyone-has-voted switch getting a real notification address.
 //
 //   mise run android-test          (boots nothing: start the emulator first)
 
@@ -12,6 +13,7 @@ import { test, expect, _android as android } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { addresses } from "../e2e/helpers.mjs";
 
 const PKG = "app.dinnerdecisions";
 const APK = "build/DinnerDecisions-emulators-debug.apk";
@@ -109,7 +111,10 @@ test("the Android app runs the bundled page, signs in, and its native features w
     "https://localhost/vendor/firebase-firestore-compat.js",
     // Bundled but not started: reCAPTCHA cannot pass at the app's address,
     // so the apps skip it (no reCAPTCHA iframe, checked just below).
-    "https://localhost/vendor/firebase-app-check-compat.js"
+    "https://localhost/vendor/firebase-app-check-compat.js",
+    // Bundled for Easy Mode's server calls, which the apps do not make yet
+    // (Easy Mode is on the website only).
+    "https://localhost/vendor/firebase-functions-compat.js"
   ]);
   expect(await page.evaluate(() => document.querySelectorAll("iframe").length)).toBe(0);
   await shot("01-welcome");
@@ -189,6 +194,31 @@ test("the Android app runs the bundled page, signs in, and its native features w
   await expect(again.locator("#remindToggle")).toHaveText("Turn Off");
   await again.locator("#sheetBackdrop").click({ position: { x: 10, y: 10 } });
   await expect(again.locator("#whoMenu")).toHaveCount(0);
+
+  // "Notify me when everyone has voted": the phone's own Cloud Messaging
+  // hands out a real address. This one step leaves the PC: the address
+  // comes from Google's servers for the real project (the app's
+  // google-services.json), so the emulator needs the internet and an image
+  // with Google APIs. The family and the address stay in the Firebase
+  // emulators, and nothing is sent to the address. Notifications were
+  // allowed for the reminders above, so Android does not ask again.
+  await again.click("#tab-manage");
+  await expect(again.locator("#notifyRow .row-name")).toHaveText("Notify me when everyone has voted");
+  await expect(again.locator("#notifyToggle")).toHaveText("Turn On");
+  expect(await addresses(hid)).toHaveLength(0);
+  await again.click("#notifyToggle");
+  await expect(again.locator("#notifyToggle")).toHaveText("Turn Off", { timeout: 60000 });
+  await expect(again.locator("#notifyNote")).toHaveText("This phone gets one notification a week, when the last person votes.");
+  await expect.poll(async () => (await addresses(hid)).length).toBe(1);
+  // An address as Cloud Messaging writes them, long enough to be a real one.
+  expect((await addresses(hid))[0].fields.token.stringValue).toMatch(/^[\w-]{10,}:APA91b[\w-]{100,}$/);
+  // Android now has the channel a message from the server lands in.
+  expect(adb("shell", "dumpsys", "notification", "--noredact")).toMatch(/NotificationChannel\{mId='all-voted', mName=Everyone has voted, [^}]*mImportance=3,/);
+  await shot("09b-notify-on");
+  await again.click("#notifyToggle");
+  await expect(again.locator("#notifyToggle")).toHaveText("Turn On");
+  await expect.poll(async () => (await addresses(hid)).length).toBe(0);
+  await again.click("#tab-pick");
 
   // Invite links open the app. Android trusts them once it has checked the
   // site's assetlinks.json, which goes live with the Play signing key

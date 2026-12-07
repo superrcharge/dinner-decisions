@@ -16,8 +16,13 @@ The family's lists live in Google Firebase, so they count, even though only the 
 | Contact Info: **Name** | First names on the family's "who is picking" list, and the first name stored with a suggestion | App Functionality | Yes | No |
 | User Content: **Other User Content** | Family name, meals, icons, ingredients, suggestions, weekly votes and plan | App Functionality | Yes | No |
 | Identifiers: **User ID** | The random anonymous id Firebase Authentication gives each phone | App Functionality | Yes | No |
+| Identifiers: **Device ID** (from version 1.1) | The notification address Firebase Cloud Messaging gives the app on a phone where "Notify me when everyone has voted" is turned on. It is not the advertising identifier, which the app never reads | App Functionality | Yes | No |
 
-Everything else is **Not collected**: email, phone number, address, payment info, contacts, location, photos, audio, browsing or search history, purchases, health, usage data, diagnostics, advertising data, device ID (Apple's "Device ID" means the advertising identifier, which the app never reads).
+Everything else is **Not collected**: email, phone number, address, payment info, contacts, location, photos, audio, browsing or search history, purchases, health, usage data, diagnostics, advertising data.
+
+Why the notification address is a "Device ID": Apple's own wording for that type is "the device's advertising identifier, or other device-level ID", and an address that reaches one copy of the app on one phone is the second kind.
+It is collected only on a phone that turns the notification on, but Apple's label has no "only if" answer, so it is declared.
+Version 1.0 does not have the switch; change the answers in App Store Connect when version 1.1 is sent for review, not before.
 
 Why "Linked to the user" is Yes: the data is stored under the phone's anonymous id and the family, so it is connected to whoever uses that phone, even with no account.
 Answering No here would be hard to defend; Yes costs nothing but a line on the label.
@@ -29,13 +34,14 @@ Google receives IP addresses to deliver the service, which Apple does not count 
 
 The label App Store Connect will then show:
 
-- Data Linked to You: Contact Info, User Content, Identifiers.
+- Data Linked to You: Contact Info, User Content, Identifiers (User ID, and Device ID from version 1.1).
 - Data Used to Track You: none.
 
 ## Privacy manifest
 
-`ios/App/App/PrivacyInfo.xcprivacy` declares the same three data types, no tracking, no tracking domains, and no required-reason APIs used by the app's own code.
+`ios/App/App/PrivacyInfo.xcprivacy` declares the same data types (four from version 1.1, with Device ID), no tracking, no tracking domains, and no required-reason APIs used by the app's own code.
 Capacitor and its plugins ship their own manifests, which Xcode merges into the privacy report.
+From version 1.1 the Firebase iOS SDK is in the app for the notification, with its own manifests; expect its entries in the report (Firebase Installations and Cloud Messaging), and check nothing about analytics or advertising appears, since neither is in the app.
 Before the first upload, open the build's privacy report in Xcode (Product, Archive, then Generate Privacy Report) on the GitHub Actions Mac and check that nothing unexpected appears.
 
 ## Account deletion (guideline 5.1.1(v))

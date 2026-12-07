@@ -3,4 +3,7 @@
     <!-- The page's own background (the ground colour in index.html), shown behind the
          status and navigation bars so they blend with the app. -->
     <color name="page_ground">#F3F5F0</color>
+    <!-- The app's green, behind the icon of a notification the server sends
+         (AndroidManifest.xml). The vote reminder's is in capacitor.config.json. -->
+    <color name="notify_accent">#176B4B</color>
 </resources>

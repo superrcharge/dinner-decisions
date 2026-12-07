@@ -357,7 +357,7 @@
       <div>
         <dt>Notification address</dt>
         <dd>Only if whoever runs the Manage tab turns on <span class="ui">Notify me when everyone has voted</span> on a phone.
-        Firebase Cloud Messaging gives that browser an address, and we keep it so we can send that phone the one notification, at most once a week.
+        Firebase Cloud Messaging gives that browser, or the Android or iPhone app on that phone, an address, and we keep it so we can send that phone the one notification, at most once a week.
         It is not tied to your name, phone number, or any other account, and nobody else in the family can see it.
         Turning the notification off, leaving the family, <span class="ui">Delete My Data</span>, or deleting the family removes it.</dd>
       </div>
@@ -425,6 +425,7 @@
     This stays on the phone.
     <span class="ui">Delete My Data</span>, leaving the family, or clearing the website's data in your browser settings removes it.</p>
     <p>The Android and iPhone apps keep the same things in the app's own storage, plus whether vote reminders are on.
+    With the “everyone has voted” notification turned on, the phone also holds the notification address Firebase Cloud Messaging gave it.
     Vote reminders are scheduled by the phone itself, so nothing about them is sent to us or to anyone else.
     <span class="ui">Delete My Data</span>, leaving the family, or uninstalling the app removes all of it.</p>
 
@@ -483,6 +484,7 @@
         <strong>Firebase Hosting</strong> delivers the app's pages to your browser.
         <strong>Cloud Functions</strong> runs our server for Easy Mode and for the “everyone has voted” notification.
         <strong>Firebase Cloud Messaging</strong> delivers that notification to a phone that has turned it on.
+        To the iPhone app it travels the last step through Apple's notification service, as every iPhone notification does.
         Google also delivers the fonts the app uses.
         Google's own handling of this data is described in the <a href="https://firebase.google.com/support/privacy">Firebase privacy and security page</a>.</dd>
       </div>

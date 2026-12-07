@@ -44,11 +44,38 @@ export function allVotedMessage(appUrl) {
   };
 }
 
+// What is handed to Cloud Messaging: one message for every phone that asked,
+// whichever kind it is. The title and words are the same everywhere; each
+// kind of phone then reads only its own part.
+//   - A browser (the website): the icon, and the address a tap opens.
+//   - The Android and iPhone apps: a tap opens the app without being told
+//     to. The Android app's own icon, color and channel are in its manifest.
+// TAG makes a second message replace the first instead of stacking, on all
+// three.
+const TAG = "all-voted";
+
+export function pushMessage(tokens, msg) {
+  return {
+    tokens,
+    notification: { title: msg.title, body: msg.body },
+    webpush: { notification: { icon: msg.icon, tag: TAG }, fcmOptions: { link: msg.link } },
+    android: { collapseKey: TAG, notification: { tag: TAG } },
+    // An iPhone plays no sound for a notification unless the message asks.
+    apns: { headers: { "apns-collapse-id": TAG }, payload: { aps: { sound: "default" } } }
+  };
+}
+
 // What Cloud Messaging says when an address will never work again: the app
 // was removed, the browser's data was cleared, or it was never real. Those
 // are forgotten; anything else (a busy server, say) is left for next week.
-export function deadToken(code) {
+//
+// "Invalid argument" is its answer both to an address that was never real
+// and to a message it will not take, so that one counts only when its words
+// are about the address. Otherwise one bad message would forget every phone.
+// An iPhone whose project has no Apple key yet is a different answer again
+// (third-party-auth-error) and is kept.
+export function deadToken(code, message) {
+  if (code === "messaging/invalid-argument") return /registration token/i.test(String(message || ""));
   return code === "messaging/registration-token-not-registered"
-    || code === "messaging/invalid-registration-token"
-    || code === "messaging/invalid-argument";
+    || code === "messaging/invalid-registration-token";
 }

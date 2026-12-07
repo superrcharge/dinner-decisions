@@ -7,23 +7,21 @@
 
 import fs from "node:fs";
 import { test, expect } from "@playwright/test";
-import { phone, startFamily, joinWith, addMe, tile, pick, stored, noErrors } from "./helpers.mjs";
+import { phone, startFamily, joinWith, addMe, tile, pick, addresses, sentTo, listValues as values, noErrors } from "./helpers.mjs";
 
 const TOKEN = "fGx1_test-ADDRESS:APA91b" + "Z".repeat(120);
 
 async function pretendMessaging(page, token = TOKEN) {
   await page.context().route("**/firebase-messaging-compat.js", (r) => r.fulfill({
     contentType: "text/javascript",
+    // test.pushBlocked stands for the permission being taken away later, in
+    // the browser's settings: Cloud Messaging then refuses in these words.
     body: "firebase.messaging = function () { return {" +
-      "getToken: function () { return Promise.resolve(" + JSON.stringify(token) + "); }," +
+      "getToken: function () { return localStorage.getItem('test.pushBlocked')" +
+      " ? Promise.reject({ code: 'messaging/permission-blocked' }) : Promise.resolve(" + JSON.stringify(token) + "); }," +
       "deleteToken: function () { self.pushDeleted = true; return Promise.resolve(true); } }; };"
   }));
 }
-
-const values = (list) => ((list && list.arrayValue && list.arrayValue.values) || []).map((v) => v.stringValue);
-const addresses = async (hid) => ((await stored(`households/${hid}/notify`)) || {}).documents || [];
-const sentTo = async (hid) => (((await stored("config/pushLog/sent")) || {}).documents || [])
-  .filter((d) => d.fields.hid.stringValue === hid);
 
 test("the switch in Manage keeps this phone's address, and the last vote of the week sends one message", async ({ browser }) => {
   const ana = await phone(browser);
@@ -124,6 +122,28 @@ test("a phone that says no, or cannot show notifications, is told why and stays 
   await expect(old.locator("#notifyNote")).toHaveText("This browser cannot show notifications.");
 
   noErrors(ana, old);
+});
+
+test("a phone whose permission is taken away later is switched off, and its address leaves the family", async ({ browser }) => {
+  const ana = await phone(browser);
+  await ana.context().grantPermissions(["notifications"]);
+  await pretendMessaging(ana);
+  await startFamily(ana, "The Riveras", "Ana");
+  const hid = await ana.evaluate(() => localStorage.getItem("dinner.householdId"));
+  await ana.click("#tab-manage");
+  await ana.click("#notifyToggle");
+  await expect(ana.locator("#notifyToggle")).toHaveText("Turn Off");
+  await expect.poll(async () => (await addresses(hid)).length).toBe(1);
+
+  // Notifications are blocked in the browser's settings; the next time the
+  // app opens it notices, and the server has nothing left to send to.
+  await ana.evaluate(() => localStorage.setItem("test.pushBlocked", "1"));
+  await ana.reload();
+  await expect.poll(async () => (await addresses(hid)).length).toBe(0);
+  await ana.click("#tab-manage");
+  await expect(ana.locator("#notifyToggle")).toHaveText("Turn On");
+  expect(await ana.evaluate(() => localStorage.getItem("dinner.notifyAllVoted"))).toBeNull();
+  noErrors(ana);
 });
 
 test("the notification worker names the same project as the page", () => {

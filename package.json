@@ -10,10 +10,11 @@
     "test:live": "firebase projects:list && playwright test --config playwright.live.config.mjs",
     "test:functions": "npm --prefix functions test",
     "functions:deploy": "firebase deploy --only functions",
-    "test:app": "node --test --test-concurrency=1 tests/app-build.test.mjs tests/app-links.test.mjs",
+    "test:app": "node --test --test-concurrency=1 tests/app-build.test.mjs tests/app-links.test.mjs tests/app-notify.test.mjs",
     "app:build": "node scripts/build-app.mjs && cap sync"
   },
   "devDependencies": {
+    "@capacitor-firebase/messaging": "^8.7.0",
     "@capacitor/android": "^8.6.2",
     "@capacitor/app": "^8.1.2",
     "@capacitor/assets": "^4.0.0",
@@ -26,9 +27,9 @@
     "@capacitor/share": "^8.0.3",
     "@capacitor/splash-screen": "^8.0.2",
     "@capawesome/capacitor-age-signals": "^0.5.1",
-    "@firebase/rules-unit-testing": "^4.0.1",
+    "@firebase/rules-unit-testing": "^5.0.2",
     "@playwright/test": "^1.49.0",
-    "firebase": "^11.0.0",
+    "firebase": "^12.19.0",
     "firebase-tools": "^14.0.0",
     "firebase-web-compat": "npm:firebase@10.14.1"
   }

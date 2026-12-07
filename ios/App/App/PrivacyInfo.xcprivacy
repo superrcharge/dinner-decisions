@@ -2,10 +2,12 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
   The app's own privacy manifest. It matches store/apple-privacy.md: no
-  tracking, no tracking domains, and three kinds of data collected only to
-  make the app work (first names, the family's meals and votes, and the
-  anonymous sign-in id). The app's own code uses none of Apple's
-  "required reason" APIs; Capacitor and its plugins ship their own manifests.
+  tracking, no tracking domains, and four kinds of data collected only to
+  make the app work (first names, the family's meals and votes, the
+  anonymous sign-in id, and, on a phone that turns on "Notify me when
+  everyone has voted", its notification address). The app's own code uses
+  none of Apple's "required reason" APIs; Capacitor, its plugins and the
+  Firebase SDK ship their own manifests.
 -->
 <plist version="1.0">
 <dict>
@@ -42,6 +44,18 @@
 		<dict>
 			<key>NSPrivacyCollectedDataType</key>
 			<string>NSPrivacyCollectedDataTypeUserID</string>
+			<key>NSPrivacyCollectedDataTypeLinked</key>
+			<true/>
+			<key>NSPrivacyCollectedDataTypeTracking</key>
+			<false/>
+			<key>NSPrivacyCollectedDataTypePurposes</key>
+			<array>
+				<string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string>
+			</array>
+		</dict>
+		<dict>
+			<key>NSPrivacyCollectedDataType</key>
+			<string>NSPrivacyCollectedDataTypeDeviceID</string>
 			<key>NSPrivacyCollectedDataTypeLinked</key>
 			<true/>
 			<key>NSPrivacyCollectedDataTypeTracking</key>
