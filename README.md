@@ -99,7 +99,7 @@ On iPhone and iPad it opens the share sheet with that list as a PDF instead, bec
 Easy Mode sends the week's **To buy** list straight into the family's grocery store cart, for pickup or delivery.
 It is in a free beta for the families already using the app, with a limited number of spots.
 The beta went live on December 7, 2026.
-**Walmart works on the live site; the Kroger family does not yet** (see "Kroger turns the live server away" below).
+**Only Walmart is offered on the live site for now**: the Kroger family is hidden (`STORE_PROVIDERS=walmart` in `functions/.env`) until Kroger allows the server (see "Kroger turns the live server away" below).
 In the code and the database it is still called `plus` (`billing/plan`, `joinPlusBeta`, `plus.spec.mjs`); Easy Mode is only the name families see.
 
 It is on the website only; the store apps do not show it yet ([Store apps](#store-apps-android-and-iphone)).
@@ -222,10 +222,12 @@ What the first publish taught, for the next project or a rebuild:
 **Kroger turns the live server away.** Seen December 7, 2026 and not fixed.
 The app's sign-in to Kroger's API works from Cloud Functions (us-central1), but every lookup after it (`/v1/chains` first) is answered 403 "Access Denied" by the gateway in front of api.kroger.com, not by Kroger's API itself.
 The same code and keys work from a home connection, so the gateway is refusing where the request comes from.
-Until Kroger allows the server, **Store Accounts** leaves Kroger, Harris Teeter and Food 4 Less out and says they are not answering; Walmart is unaffected.
+On Mike's word the same night, the Kroger family was hidden: `functions/.env` has `STORE_PROVIDERS=walmart`, so Store Accounts offers Walmart alone and says nothing about Kroger.
+To bring them back, set it to `kroger,walmart` and run `mise run functions-deploy`.
+If Kroger stops answering while it is on, Store Accounts still leaves the Kroger family out with a line saying so, and Walmart keeps working.
+Asked through Kroger's developer Technical Support form (developer.kroger.com, Support, Contact Us, Issues Using Our APIs).
 Nothing was done to get around the refusal, and nothing should be: the fix is Kroger allowing the app's server (ask Kroger developer support, giving the app's client id and the Reference number from the log), or a fixed outgoing address Kroger agrees to.
 The server log line `store call failed` carries what the gateway said.
-The moment Kroger answers, its stores appear again with no deploy.
 
 **The launch steps** (in this order, only with Mike's go):
 
