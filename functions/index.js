@@ -65,16 +65,6 @@ const KROGER_BASE = defineString("KROGER_BASE", { default: KROGER_DEFAULT_BASE }
 const KROGER_REDIRECT = defineString("KROGER_REDIRECT", { default: "https://dinnerdecisions.app/store/kroger/callback" });
 const APP_URL = defineString("APP_URL", { default: "https://dinnerdecisions.app/" });
 const STORE_PROVIDERS = defineString("STORE_PROVIDERS", { default: "kroger" });
-// Whether the chains' logos are shown in Store Accounts. Kroger's Branding
-// Guidelines allow them in an add-to-cart experience only while it makes no
-// money, directly or indirectly; a paid Easy Mode needs Kroger's written
-// approval first. So:
-//   off       never (the default)
-//   on        for families in the free beta only; a family that pays sees
-//             store names without logos, with nobody having to remember
-//   approved  for every family: only once Kroger has agreed in writing
-// Mike turned them on for the free beta on Dec 5, 2026 (functions/.env).
-const STORE_LOGOS = defineString("STORE_LOGOS", { default: "off" });
 
 const STORE_SECRETS = [WALMART_CONSUMER_ID, WALMART_PRIVATE_KEY, KROGER_CLIENT_ID, KROGER_CLIENT_SECRET, KROGER_TOKEN_KEY];
 const KROGER_SECRETS = [KROGER_CLIENT_ID, KROGER_CLIENT_SECRET, KROGER_TOKEN_KEY];
@@ -339,18 +329,8 @@ export const storeAccounts = onCall({ ...CALL, secrets: STORE_SECRETS }, async (
       picked: !!w, linked: !!w
     });
   }
-  return { accounts, logos: await logosFor(hid) };
+  return { accounts };
 });
-
-// Logos are for a family that is not paying, unless Kroger has approved them
-// for everyone (STORE_LOGOS above).
-async function logosFor(hid) {
-  const setting = STORE_LOGOS.value();
-  if (setting === "approved") return true;
-  if (setting !== "on") return false;
-  const plan = await db.doc(`households/${hid}/billing/plan`).get();
-  return plan.exists && plan.get("status") === "beta";
-}
 
 function listItems(req) {
   const raw = Array.isArray(req.data && req.data.items) ? req.data.items : [];

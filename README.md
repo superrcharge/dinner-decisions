@@ -161,23 +161,8 @@ The page it shows links back to the app at `#accounts`, which opens Store Accoun
 - Nothing Kroger returns is stored or cached. A family's store is kept as its id alone (no ZIP code, name or address), and the server asks Kroger for its name each time it is shown.
 - Chosen products are not remembered; every week's list is searched afresh.
 - Nothing is added to a cart except on a tap of the button that names the cart.
-- Chain names always appear as plain text. Their logos are behind one switch (see below).
+- Chain names appear as plain text only. The app shows no store's logo (Mike's call, Dec 6, 2026): Kroger allows its logos only in an app that makes no money.
 - Each pop-up says Dinner Decisions is not affiliated with the store.
-
-**Logos** - Store Accounts can show each chain's logo at the left of its row, and the "which store" list beside each store.
-The files are in `icons/stores/`, exactly as Kroger publishes them on its Branding Guidelines page for developers, and are shown whole and unaltered on white.
-Kroger allows these logos in an add-to-cart experience only while it does not make money, directly or indirectly; a paid app has to ask for a partnership first.
-So they are behind one setting on the server, `STORE_LOGOS`, kept in `functions/.env`:
-
-| Value | Who sees logos |
-|---|---|
-| `off` (the default when unset) | nobody |
-| `on` | families in the free beta only; a family that pays sees store names without logos |
-| `approved` | every family; only once Kroger has agreed in writing to logos in a paid plan |
-
-Mike turned them **on for the free beta** on Dec 5, 2026.
-Because `on` already leaves paying families out, nothing has to be remembered or switched when Easy Mode starts taking payment.
-With it off the rows are the same without the logo box.
 
 **The shopper's tokens** - a sign-in ends with a refresh token, which is what lets the server add to the cart later.
 Each account's is kept in `households/<hid>/private/store-<chain>`, which no phone can read, and is encrypted there with a key that lives only in Secret Manager (`functions/tokenbox.js`), so a copy of the database holds nothing usable; the nightly backup is such a copy.
@@ -519,7 +504,6 @@ tests/fake-kroger.mjs   a pretend Kroger: stores, products, sign-in and carts
 scripts/test-keys.mjs   throwaway keys for the pretend stores, made for each test run
 icons/                home-screen and favicon PNGs, generated from icon.typ,
                       and og-image.png, the link preview card, from og.html
-icons/stores/         the chains' logos for Store Accounts, as Kroger publishes them
 diagrams/             Typst sources and rendered SVGs
   design/             palette and tokens shared by every diagram
 ```
