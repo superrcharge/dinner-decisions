@@ -336,8 +336,14 @@ test("the pantry: matches while typing, and the family's whole list one tap away
   }
   await expect(ana.locator('[data-savedfor="chili"]')).toHaveText("+ From Pantry");
 
-  // An empty box shows nothing under another meal, however much is saved.
+  // Opening another meal closes the one that was open: one ingredient box
+  // on screen at a time.
   await ana.click('[data-addingr="tacos"]');
+  await expect(ana.locator("[data-ingfor]")).toHaveCount(1);
+  await expect(ana.locator("#ingInput-tacos")).toBeFocused();
+  await expect(ana.locator('button[data-expand="chili"]')).toHaveAttribute("aria-expanded", "false");
+
+  // An empty box shows nothing under it, however much is in the pantry.
   const tacos = ana.locator("#ingSuggest-tacos .ing-pick");
   await expect(ana.locator("#ingSuggest-tacos")).toBeHidden();
 
@@ -362,14 +368,15 @@ test("the pantry: matches while typing, and the family's whole list one tap away
   };
   await expect.poll(() => saved("tacos")).toEqual(["Shredded cheddar"]);
 
-  // The ones on the most meals come first, and a meal is never offered what
-  // it already has.
-  await ana.click('[data-addingr="pizza"]');
-  await ana.fill("#ingInput-pizza", "d");
-  await expect(ana.locator("#ingSuggest-pizza .ing-pick")).toHaveText(["Shredded cheddar", "Ground beef"]);
+  // A meal is never offered what it already has.
   await ana.fill("#ingInput-tacos", "d");
   await expect(tacos).toHaveText(["Ground beef"]);
-  await ana.fill("#ingInput-tacos", "");
+
+  // The ones on the most meals come first.
+  await ana.click('[data-addingr="pizza"]');
+  await expect(ana.locator("[data-ingfor]")).toHaveCount(1);
+  await ana.fill("#ingInput-pizza", "d");
+  await expect(ana.locator("#ingSuggest-pizza .ing-pick")).toHaveText(["Shredded cheddar", "Ground beef"]);
   await ana.fill("#ingInput-pizza", "");
 
   // + From Pantry opens the family's whole list, A to Z, with a tick on
@@ -400,8 +407,9 @@ test("the pantry: matches while typing, and the family's whole list one tap away
   await expect(ana.locator('[aria-label="Remove Shredded cheddar"][data-rmingr="pizza"]')).toBeVisible();
 
   // An ingredient no meal uses any more leaves the pantry.
+  await ana.click('[data-addingr="chili"]');
   await ana.click('[aria-label="Remove Onion"]');
-  await ana.click('[data-savedfor="pizza"]');
+  await ana.click('[data-savedfor="chili"]');
   await expect(rows.locator(".saved-name")).toHaveText(["Ground beef", "Shredded cheddar"]);
 
   noErrors(ana);

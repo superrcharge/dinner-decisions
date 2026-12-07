@@ -989,8 +989,12 @@
 
   .ing-pick:hover { color: var(--accent); border-color: var(--accent); }
 
-  /* Opens the family's whole list. Same pill as + Ingredient, a step lower. */
-  .ing-saved { margin-top: 10px; }
+  /* + Ingredient and + From Pantry side by side, on a line of their own
+     under the meal's name. The line is the full width of the row, not just
+     the name's column, so the two fit beside each other on a phone. The
+     35px indent is the one the name uses. */
+  .row-open { flex-wrap: wrap; row-gap: 0; }
+  .pill-row { flex: 0 0 100%; display: flex; flex-wrap: wrap; gap: 0 6px; padding-left: 35px; }
 
   /* Pantry: one row each, a check on the ones the meal has. */
   .saved-row {
@@ -1865,7 +1869,7 @@
     localPicks: [],
     saveTimers: {},     // person id -> that person's pending vote write
     pendingPicks: {},   // person id -> picks tapped but not yet written
-    openMeals: {},      // meal ids whose ingredient panel is expanded, in Manage
+    openMeals: {},      // the meal whose ingredient panel is expanded, in Manage (one at a time)
     plus: null,         // billing/plan: { status } while the family has Easy Mode
     stores: {},         // stores/<chain>: the store the family picked at each chain
     links: {},          // links/<chain>: true while the family is signed in to that store account
@@ -2999,9 +3003,6 @@
       '<button class="btn btn-quiet btn-tiny" type="button" data-addingrgo="' + esc(m.id) + '">Add</button>' +
       "</div>" +
       '<div class="ing-suggest" id="ingSuggest-' + esc(m.id) + '" role="group" aria-label="Ingredients from your other meals"></div>' +
-      (familyIngredients().length
-        ? '<button class="pill-add ing-saved" type="button" data-savedfor="' + esc(m.id) + '">+ From Pantry</button>'
-        : "") +
       "</div>";
   }
 
@@ -3070,6 +3071,11 @@
     var m = mealById(id);
     if (!m) return;
     SAVED.meal = id;
+    // Open the meal behind the list, so what was ticked is there to see
+    // when the list closes.
+    S.openMeals = {};
+    S.openMeals[id] = true;
+    render();
     SAVED.names = familyIngredients().map(function (x) { return x.name; })
       .sort(function (a, b) { return a.localeCompare(b); });
     openDialog("Pantry",
@@ -3154,10 +3160,13 @@
   // tapping the pill. An affordance you cannot reverse is a trap when the tap
   // was an accident. The pill differs only in putting the cursor in the box
   // on the way open.
+  //
+  // One meal is open at a time (Mike's call, Dec 6, 2026): opening one closes
+  // whichever was open, so there is only ever one ingredient box on screen.
   function toggleMeal(id, focusInput) {
     var wasOpen = !!S.openMeals[id];
-    if (wasOpen) delete S.openMeals[id];
-    else S.openMeals[id] = true;
+    S.openMeals = {};
+    if (!wasOpen) S.openMeals[id] = true;
     render();
 
     if (!wasOpen && focusInput) {
@@ -3194,20 +3203,26 @@
     if (!S.meals.length) {
       mr.innerHTML = '<div class="empty">The meal list is empty.</div>';
     } else {
+      var pantry = familyIngredients().length > 0;
       mr.innerHTML = S.meals.slice().sort(byName).map(function (m) {
         var ing = m.ingredients || [];
         var open = !!S.openMeals[m.id];
 
         return '<div class="row-group"><div class="row row-open" data-expand="' + esc(m.id) + '"><div class="row-name">' +
           '<span class="row-icon" aria-hidden="true">' + iconFor(m.name, m.icon) + "</span>" +
-          '<button class="row-tap" type="button" data-expand="' + esc(m.id) + '" aria-expanded="' + open + '">' + esc(m.name) + "</button>" +
-          (ing.length ? ' <span class="row-sub">' + ing.length + "</span>" : "") +
-          '<button class="pill-add" type="button" data-addingr="' + esc(m.id) + '">+ Ingredient</button>' +
+          '<button class="row-tap" type="button" data-expand="' + esc(m.id) + '" aria-expanded="' + open + '">' + esc(m.name) +
+          // Inside the name's button, so on a phone the count stays beside the
+          // last word of a wrapped name instead of dropping to a line of its own.
+          (ing.length ? ' <span class="row-sub">' + ing.length + "</span>" : "") + "</button>" +
           "</div>" +
           '<div class="row-actions">' +
           '<button class="btn btn-quiet btn-tiny" type="button" data-seticon="' + esc(m.id) + '">Icon</button>' +
           '<button class="btn btn-quiet btn-tiny" type="button" data-rename="' + esc(m.id) + '">Rename</button>' +
           '<button class="btn btn-quiet btn-tiny" type="button" data-remove="' + esc(m.id) + '">Remove</button>' +
+          "</div>" +
+          '<div class="pill-row">' +
+          '<button class="pill-add" type="button" data-addingr="' + esc(m.id) + '">+ Ingredient</button>' +
+          (pantry ? '<button class="pill-add" type="button" data-savedfor="' + esc(m.id) + '">+ From Pantry</button>' : "") +
           "</div></div>" +
           (open ? ingredientPanel(m, ing) : "") +
           "</div>";
