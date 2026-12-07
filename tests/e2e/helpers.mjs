@@ -34,7 +34,9 @@ export async function phone(browser, opts = {}) {
   return page;
 }
 
-export async function startFamily(page, family, name) {
+// read: how to look in the database the page is using. The live check passes
+// its own, which reads the real one.
+export async function startFamily(page, family, name, read = stored) {
   await page.click("#welcomeStart");
   await page.fill("#startFamily", family);
   await page.fill("#startName", name);
@@ -48,7 +50,7 @@ export async function startFamily(page, family, name) {
   // test that reloads straight after does not take the pending write away
   // with the page.
   const hid = await page.evaluate(() => localStorage.getItem("dinner.householdId"));
-  await expect.poll(async () => JSON.stringify(await stored("households/" + hid + "/people"))).toContain(name);
+  await expect.poll(async () => JSON.stringify(await read("households/" + hid + "/people"))).toContain(name);
   return { code, link };
 }
 

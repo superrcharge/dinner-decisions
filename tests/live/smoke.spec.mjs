@@ -36,7 +36,7 @@ test("a throwaway family works end to end on the live site, then leaves nothing 
 
   const ana = await phone(browser, { url: SITE });
   await expect(ana.locator(".welcome")).toBeVisible();
-  const { code, link } = await startFamily(ana, family, "Ana");
+  const { code, link } = await startFamily(ana, family, "Ana", stored);
   expect(link.startsWith(SITE + "#join=")).toBe(true);
   const hid = await ana.evaluate(() => localStorage.getItem("dinner.householdId"));
   expect(hid).toMatch(/^[A-Za-z0-9]{20}$/);
