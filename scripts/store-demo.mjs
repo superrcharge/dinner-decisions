@@ -3,12 +3,14 @@
 // before anything is deployed.
 //
 //   mise run store-demo -- --keys "<path to kroger.env>"
+//   mise run store-demo -- --keys "<path to kroger.env>" --walmart "<folder with the Walmart key>"
 //
 // then open http://127.0.0.1:5180/index.html?emu=1
 //
 // Families, votes and lists are still the local emulators' throwaway data.
 // Only the store is real: store lookups, product searches, the sign-in page
 // and the cart. It spends a little of the app's daily Kroger allowance.
+// With --walmart the real Walmart is on too, which needs no shopper sign-in.
 //
 // The keys file holds two lines, KROGER_CLIENT_ID=... and
 // KROGER_CLIENT_SECRET=..., and stays outside the repository (admin/ is
@@ -17,7 +19,8 @@
 // How it differs from a test run, and why two files are swapped while it runs:
 //   functions/.secret.local  gets the real app keys (git-ignored)
 //   functions/.env.local     stops pointing at the pretend Kroger, turns
-//                            Walmart off, and sends the sign-in back to
+//                            Walmart off unless --walmart is given (then it
+//                            points at the real one), and sends the sign-in back to
 //                            http://localhost:3000/callback, the address
 //                            registered on the Kroger developer app
 // A small forwarder on port 3000 hands that address to the emulator's
@@ -39,6 +42,21 @@ const args = process.argv.slice(2);
 const keysFile = args.includes("--keys") ? args[args.indexOf("--keys") + 1] : "admin/kroger.env";
 if (!fs.existsSync("functions/index.js")) fail("Run this from the repo root.");
 if (!keysFile || !fs.existsSync(keysFile)) fail(`Keys file not found: ${keysFile}\nPass it with --keys "<path to kroger.env>".`);
+
+// --walmart "<folder>" turns the real Walmart on beside Kroger. The folder
+// holds prod-consumer-id.txt and private_key.pem and stays outside the
+// repository; neither is printed. Without it Walmart is off.
+const walmartDir = args.includes("--walmart") ? args[args.indexOf("--walmart") + 1] : "";
+const walmart = { on: false, consumerId: "off", privateKey: "off" };
+if (walmartDir) {
+  const idFile = `${walmartDir}/prod-consumer-id.txt`;
+  const keyFile = `${walmartDir}/private_key.pem`;
+  if (!fs.existsSync(idFile) || !fs.existsSync(keyFile)) fail(`The Walmart folder needs prod-consumer-id.txt and private_key.pem: ${walmartDir}`);
+  walmart.on = true;
+  walmart.consumerId = fs.readFileSync(idFile, "utf8").trim();
+  // One line, its line breaks written out as "\n"; functions/walmart.js puts them back.
+  walmart.privateKey = fs.readFileSync(keyFile, "utf8").trim().split(/\r?\n/).join("\\n");
+}
 
 const keys = {};
 for (const raw of fs.readFileSync(keysFile, "utf8").split(/\r?\n/)) {
@@ -72,8 +90,8 @@ fs.writeFileSync(SECRET_FILE,
   `KROGER_CLIENT_SECRET=${keys.KROGER_CLIENT_SECRET}\n` +
   // A fresh lock for this run's tokens; they are gone when the emulator stops.
   `KROGER_TOKEN_KEY=${crypto.randomBytes(32).toString("base64")}\n` +
-  // Walmart is off here; its secrets only need to exist.
-  "WALMART_CONSUMER_ID=off\nWALMART_PRIVATE_KEY=off\n");
+  // With Walmart off its secrets only need to exist.
+  `WALMART_CONSUMER_ID=${walmart.consumerId}\nWALMART_PRIVATE_KEY=${walmart.privateKey}\n`);
 fs.writeFileSync(ENV_FILE,
   "# Written by scripts/store-demo.mjs for a run against the real Kroger; it is\n" +
   "# put back when that run stops. If you are reading this and no demo is\n" +
@@ -83,7 +101,7 @@ fs.writeFileSync(ENV_FILE,
   "KROGER_BASE=https://api.kroger.com\n" +
   "KROGER_REDIRECT=http://localhost:3000/callback\n" +
   `APP_URL=${APP}\n` +
-  "STORE_PROVIDERS=kroger\n" +
+  `STORE_PROVIDERS=${walmart.on ? "kroger,walmart" : "kroger"}\n` +
   "WALMART_BASE=https://developer.api.walmart.com\n" +
   "WALMART_KEY_VERSION=1\n");
 
