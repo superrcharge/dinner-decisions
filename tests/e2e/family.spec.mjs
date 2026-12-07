@@ -228,6 +228,98 @@ test("the week's plan and the shopping list share as text, and the list prints o
   noErrors(ana);
 });
 
+// Takes a vote back the way a person does: tap the tile until it turns off.
+async function unpick(page, name) {
+  const t = await tile(page, name);
+  await expect(async () => {
+    if ((await t.getAttribute("aria-pressed")) !== "false") await t.click();
+    await expect(t).toHaveAttribute("aria-pressed", "false", { timeout: 1000 });
+  }).toPass();
+}
+
+test("a planned meal nobody is voting for any more leaves the plan and the shopping list", async ({ browser }) => {
+  const ana = await phone(browser);
+  const { code } = await startFamily(ana, "The Riveras", "Ana");
+  await ana.click("#starterBtn");
+  await expect(ana.locator(".tile")).toHaveCount(16);
+  const hid = await ana.evaluate(() => localStorage.getItem("dinner.householdId"));
+  await ana.evaluate((hid) => Promise.all([
+    firebase.firestore().doc("households/" + hid + "/meals/chili").update({ ingredients: ["Ground beef"] }),
+    firebase.firestore().doc("households/" + hid + "/meals/tacos").update({ ingredients: ["Tortillas"] })
+  ]), hid);
+  for (const n of ["Chili", "Tacos"]) await pick(ana, n);
+
+  const ben = await phone(browser);
+  await joinWith(ben, code);
+  await addMe(ben, "Ben");
+  await pick(ben, "Tacos");
+
+  await ana.click("#tab-shop");
+  await ana.click('[data-plan="chili"]');
+  await ana.click('[data-plan="tacos"]');
+  const plan = (page) => page.locator("#planBox .plan-list li");
+  await expect(plan(ana)).toHaveText([/Chili$/, /Tacos$/]);
+  await expect(ana.locator(".buy-name")).toHaveText(["Ground beef", "Tortillas"]);
+
+  // Chili loses its only vote: it is out of the plan and off the list, on
+  // the shopper's phone and on everyone else's.
+  await ana.click("#tab-pick");
+  await unpick(ana, "Chili");
+  await ana.click("#tab-shop");
+  await expect(plan(ana)).toHaveText([/Tacos$/]);
+  await expect(ana.locator(".buy-name")).toHaveText(["Tortillas"]);
+  await ben.click("#tab-shop");
+  await expect(plan(ben)).toHaveText([/Tacos$/]);
+  await ana.evaluate(() => {
+    window.shared = [];
+    navigator.share = (d) => { window.shared.push(d); return Promise.resolve(); };
+  });
+  await ana.click("#sharePlan");
+  expect((await ana.evaluate(() => window.shared))[0].text).toMatch(/:\n1\. Tacos$/);
+
+  // Tacos loses one vote of two and stays.
+  await ana.click("#tab-pick");
+  await unpick(ana, "Tacos");
+  await ana.click("#tab-shop");
+  await expect(plan(ana)).toHaveText([/Tacos$/]);
+
+  // A vote taken back by accident can be put back: the shopper had planned
+  // Chili and has not changed the plan since, so it returns with the vote.
+  await ana.click("#tab-pick");
+  await pick(ana, "Chili");
+  await ana.click("#tab-shop");
+  await expect(plan(ana)).toHaveText([/Chili$/, /Tacos$/]);
+
+  // Once the shopper changes the plan without it, it is gone for good: a
+  // later vote lists it under Add again, not back in the plan.
+  await ana.click("#tab-pick");
+  await unpick(ana, "Chili");
+  await ben.click("#tab-pick");
+  await pick(ben, "Pizza");
+  await ana.click("#tab-shop");
+  await ana.click('[data-plan="pizza"]');
+  await expect(plan(ana)).toHaveText([/Tacos$/, /Pizza$/]);
+  await expect.poll(async () => {
+    const weeks = await stored("households/" + hid + "/weeks");
+    return weeks.documents[0].fields.chosen.arrayValue.values.map((v) => v.stringValue);
+  }).toEqual(["tacos", "pizza"]);
+  await ana.click("#tab-pick");
+  await pick(ana, "Chili");
+  await ana.click("#tab-shop");
+  await expect(plan(ana)).toHaveText([/Tacos$/, /Pizza$/]);
+  await expect(ana.locator('[data-plan="chili"]')).toHaveText("Add");
+
+  // With nobody voting for anything planned, the plan is empty again.
+  await ana.click("#tab-pick");
+  await unpick(ben, "Tacos");
+  await unpick(ben, "Pizza");
+  await ana.click("#tab-shop");
+  await expect(ana.locator("#planBox .plan-empty")).toBeVisible();
+  await expect(ana.locator("#sharePlan")).toBeHidden();
+  await expect(ana.locator(".buy-item")).toHaveCount(0);
+  noErrors(ana, ben);
+});
+
 test("on an iPhone, Print hands the share sheet a PDF of the list", async ({ browser }) => {
   // A home-screen app on iPhone ignores window.print(), so there Print has
   // to go through the share sheet instead.

@@ -18,7 +18,7 @@ A stranger who finds the URL can start a family of their own, and can see nothin
 ## How it works
 
 - **Pick meals** - tap tiles to vote. Everything you've chosen is gathered into a **Your picks** strip at the top, so you can read your own selections back without hunting for green tiles. Type anything that isn't on the list and it joins that week's options straight away.
-- **Shopping** - meals ranked by votes, with who picked each one and who hasn't voted yet. Build the week's plan by tapping *Add*.
+- **Shopping** - meals ranked by votes, with who picked each one and who hasn't voted yet. Build the week's plan by tapping *Add*. A planned meal that nobody is voting for any more leaves the plan and the shopping list (it comes back with the vote, until the plan is next changed).
 - **Manage** - hidden behind its own separate code, not the family one. Edit the master meal list, keep or dismiss what the family suggested, set a meal's icon, list what a meal needs, clear the week.
 
 The tab strip sticks to the top of the screen, so the three views stay reachable however far down the list you've scrolled.
