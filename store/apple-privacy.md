@@ -22,6 +22,8 @@ Everything else is **Not collected**: email, phone number, address, payment info
 
 Why the notification address is a "Device ID": Apple's own wording for that type is "the device's advertising identifier, or other device-level ID", and an address that reaches one copy of the app on one phone is the second kind.
 It is collected only on a phone that turns the notification on, but Apple's label has no "only if" answer, so it is declared.
+Version 1.1 also has App Check for Easy Mode: Apple's App Attest makes a key on the phone and Firebase receives Apple's attestation and assertion objects for it, to check requests come from the real app.
+That is a device-level identifier used to keep the server from abuse, which Apple counts under App Functionality ("prevent fraud, implement security measures"), so the same Device ID row covers it and nothing more is declared.
 Version 1.0 does not have the switch; change the answers in App Store Connect when version 1.1 is sent for review, not before.
 
 Why "Linked to the user" is Yes: the data is stored under the phone's anonymous id and the family, so it is connected to whoever uses that phone, even with no account.

@@ -160,8 +160,7 @@ This section is what the apps need for it and what is left.
 | Versions | Android `versionCode 2`, `versionName "1.1"`; iPhone `MARKETING_VERSION = 1.1`, build 1 | Set for the next upload of each |
 
 The plugin's README asks for a Swift package "symlink" setting in `capacitor.config.json`.
-It is not needed here and is left out: it works around two packages both called `app-check`, which only happens with the same author's App Check plugin, and it stops `npx cap sync` on Windows.
-Add it if `@capacitor-firebase/app-check` is ever installed.
+It is only needed for the same author's App Check plugin, which came in for Easy Mode (see "Easy Mode in the apps"), and is set for that plugin alone.
 
 A phone that has never turned it on is not registered with Cloud Messaging at all (`firebase_messaging_auto_init_enabled` is false in the Android manifest, `FirebaseMessagingAutoInitEnabled` is false in `Info.plist`).
 Turn Off deletes the address from the family and asks Google to delete it, and we hold nothing after that.
@@ -217,6 +216,51 @@ After the server functions are deployed and the builds are installed (TestFlight
 
 If an iPhone turns on but nothing arrives, look at the `votesChanged` log in the Firebase console.
 `messaging/third-party-auth-error` means the Apple key in step 2 is missing or wrong; the phone's address is kept, so it works as soon as the key is right.
+
+## Easy Mode in the apps (Dec 7, 2026)
+
+Built on Dec 7, 2026 for version 1.1 of both apps, beside the notification above; nothing is deployed and nothing new is in either store.
+Before this the apps showed no Easy Mode at all, because its server takes only requests with an App Check pass and the apps had no way to get one.
+
+### What was built
+
+| Part | Where | State |
+|---|---|---|
+| App Check from the phone | `@capacitor-firebase/app-check` 8.7; `nativeAppCheck()` and `nativeAppCheckProvider()` in `index.html` | The phone gets the pass (Play Integrity on Android, App Attest on an iPhone from iOS 14) and hands it to the page's own Firebase, which sends it with every request, as the website does with reCAPTCHA's |
+| Easy Mode shown in the apps | `easyModeHere()` in `index.html` | On in an app that has the App Check plugin; an app built before it (1.0) still shows none of Easy Mode |
+| A store's sign-in | `@capacitor/browser` 8; `signInOpened()` and `storeLinksChanged()` in `index.html`; `inApp` in `storeSignIn` and `storeCallback` (`functions/index.js`) | The store's sign-in page opens in a sheet over the app (Safari's on an iPhone, a Chrome tab on Android). Its last page says to close it, with no link back; on an iPhone it closes by itself once the account is connected. Only the Kroger family signs in, and it is hidden on the live site for now; Walmart needs no sign-in |
+| iPhone | `com.apple.developer.devicecheck.appattest-environment` = `production` in `App.entitlements`; the symlink setting in `capacitor.config.json` | Written on the PC; not built yet |
+| Tests | `tests/e2e/app.spec.mjs` (Easy Mode with Walmart in the Android app, every server call carrying the phone's pass; the Kroger sign-in sheet in the iPhone app; an old app showing none of it), `tests/app-easy-mode.test.mjs` | Pass. No real phone has asked Apple or Google for a pass yet |
+
+The symlink: Firebase's own iOS SDK has a package with the same name as this plugin, and the setting keeps Swift Package Manager from mixing them up.
+`npx cap sync` makes the link on the Mac (`ios/App/CapApp-SPM/symlinks/`, not in git, because it points into that machine's `node_modules`).
+On Windows it cannot, prints an `EPERM` line for iOS and carries on; Android is unaffected, and `mise run ios-release` syncs iOS on the Mac before it builds.
+
+### What only Mike can do
+
+In this order, beside the notification's steps above.
+Nothing here changes the website, which keeps reCAPTCHA.
+
+| # | What | Where | Why |
+|---|---|---|---|
+| 1 | Link the Google Cloud project `dinner-decisions-6af97` to the app | Play Console, the app, Test and release, App integrity, Play Integrity API, Link a Cloud project | Play Integrity answers only for an app whose Cloud project is linked |
+| 2 | Register the Android app with **Play Integrity**: paste the **App signing key certificate** SHA-256 (Play Console, App integrity, App signing) | Firebase console, App Check, Apps, Dinner Decisions (Android) | Firebase checks the pass against the key Google signs the app with |
+| 3 | Register the iPhone app with **App Attest** (Team ID `WS7948G939` is already on the app) | Firebase console, App Check, Apps, Dinner Decisions (iPhone) | The same for Apple |
+| 4 | When locking the two app keys (the notification's step 3), keep **Firebase App Check API** on each key's list | Google Cloud, APIs & Services, Credentials | Without it the phone cannot swap its proof for a pass |
+| 5 | The App ID gets the App Attest capability by itself on the first build (automatic signing), as it did for the others | The MacBook | Nothing to click, unless Xcode stops and asks |
+
+The privacy answers need no change beyond the notification's: what App Check sends is covered there (`apple-privacy.md`, `google-data-safety.md`).
+
+A debug build from the PC or Xcode talks to the live project without a pass Apple or Google would give, so Easy Mode in it answers "That did not work."; the tests and the emulator build use the Firebase emulators, which take any pass.
+Firestore stays watch-only: the apps now send a pass with every request too, so once the console shows nearly all requests passing, Firestore enforcement can be turned on (README, "App Check").
+
+### Proving it on real phones
+
+After the builds are installed from TestFlight and Play internal testing:
+
+1. In Manage, Try Easy Mode, then Store Accounts, Walmart, a ZIP code and a store.
+2. On the Shopping tab, the cart button matches the list to Walmart products; Open Walmart Cart opens Walmart's app or site.
+3. If it answers "That did not work.", look at the Easy Mode function's log in the Firebase console: "Unauthenticated" means the phone's pass was refused, so check steps 1 to 4.
 
 ## Release signing
 

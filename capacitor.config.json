@@ -9,6 +9,17 @@
   "ios": {
     "contentInset": "never"
   },
+  "experimental": {
+    "ios": {
+      "spm": {
+        "packageOptions": {
+          "@capacitor-firebase/app-check": {
+            "symlink": true
+          }
+        }
+      }
+    }
+  },
   "plugins": {
     "SplashScreen": {
       "launchShowDuration": 600,

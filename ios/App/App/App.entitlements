@@ -19,5 +19,12 @@
 	     exports for TestFlight and the App Store. -->
 	<key>aps-environment</key>
 	<string>development</string>
+	<!-- App Attest, for App Check: Apple vouches to Firebase that a request
+	     to the Easy Mode server comes from this app on a real iPhone
+	     (nativeAppCheck() in index.html). Firebase checks against Apple's
+	     production service, which TestFlight and App Store builds use
+	     whatever this says; "production" makes builds from Xcode match. -->
+	<key>com.apple.developer.devicecheck.appattest-environment</key>
+	<string>production</string>
 </dict>
 </plist>

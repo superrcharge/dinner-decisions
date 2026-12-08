@@ -4514,6 +4514,8 @@
       // background and comes back, so the app's own resume event is used.
       appPlugin.addListener("resume", function () { checkAgeSignals(); syncReminders(); });
     }
+    var browserPlugin = nativeBrowser();
+    if (browserPlugin) browserPlugin.addListener("browserFinished", function () { ACCT.browser = false; });
     checkAgeSignals();
   }
 
@@ -4643,13 +4645,32 @@
   var WALMART_CART = "https://www.walmart.com/sc/cart/addToCart";
   var ICON_PLUS = "<svg " + ICON_ATTR + '><path d="M12 5v14"/><path d="M5 12h14"/></svg>';
 
-  // Easy Mode is on the website only. Its server functions need the App
-  // Check pass, which the store apps cannot get until they have native App
-  // Check, and a store sign-in comes back to a web address. So inside the
-  // apps none of it shows: not the section in Manage, the cart button, or
-  // Store Accounts.
+  // Easy Mode's server functions take only requests with an App Check pass.
+  // The website gets one from reCAPTCHA. The store apps get one from the
+  // phone: Apple's App Attest on an iPhone, Google's Play Integrity on
+  // Android, through the FirebaseAppCheck plugin. An app built before that
+  // plugin could not get a pass, so it shows none of Easy Mode: not the
+  // section in Manage, the cart button, or Store Accounts.
+  function nativeAppCheck() { return nativePlugin("FirebaseAppCheck"); }
+
   function easyModeHere() {
-    return !isNativeApp();
+    return !isNativeApp() || !!nativeAppCheck();
+  }
+
+  // Hands the phone's pass to the page's own Firebase, which then sends it
+  // with every request, as it does reCAPTCHA's on the website. The phone
+  // keeps the pass fresh and returns it from memory while it is good, so
+  // asking for it each time costs nothing.
+  function nativeAppCheckProvider() {
+    var plugin = nativeAppCheck();
+    var started = plugin.initialize({ isTokenAutoRefreshEnabled: true });
+    return new firebase.appCheck.CustomProvider({
+      getToken: function () {
+        return started
+          .then(function () { return plugin.getToken({ forceRefresh: false }); })
+          .then(function (r) { return { token: r.token, expireTimeMillis: r.expireTimeMillis }; });
+      }
+    });
   }
 
   function hasPlus() {
@@ -4762,7 +4783,7 @@
   // and which item is opened up to choose a different product. ACCT is the
   // Store Accounts sheet. Both last only while the page is open.
   var SEND = { chain: "", store: null, hint: null, items: [], pick: {}, open: null, added: 0, load: 0 };
-  var ACCT = { list: [], note: "", load: 0, chain: "", at: null, stores: [], zip: "", saving: false, signIn: "" };
+  var ACCT = { list: [], note: "", load: 0, chain: "", at: null, stores: [], zip: "", saving: false, signIn: "", browser: false };
 
   // The stores a list can go to right now: picked, and signed in where the
   // store needs it.
@@ -5028,7 +5049,8 @@
     if (!$("storeSignIn") || $("storeSignIn").disabled) return;
     dialogError("");
     busy("storeSignIn", true, "One Moment…");
-    callable("storeSignIn")({ hid: S.hid, chain: ACCT.chain }).then(function (r) {
+    // The server words its last page for where the sign-in was opened from.
+    callable("storeSignIn")({ hid: S.hid, chain: ACCT.chain, app: !!nativeBrowser() }).then(function (r) {
       var url = String((r.data && r.data.url) || "");
       if (!isSignInLink(url)) throw new Error("not a sign-in link");
       ACCT.signIn = url;
@@ -5040,11 +5062,27 @@
     });
   }
 
+  // In the store apps the store's sign-in page opens in a browser sheet over
+  // the app (Safari's on an iPhone, a Chrome tab on Android) rather than in
+  // the phone's browser, so there is no way back to find afterwards: the
+  // shopper closes the sheet, or on an iPhone it closes by itself once the
+  // account is connected (storeLinksChanged).
+  function nativeBrowser() { return nativePlugin("Browser"); }
+
   // A sign-in link works once. After it has been followed the button goes
   // back to the start, so a sign-in that was cancelled or went wrong can be
   // tried again; one that worked moves on by itself (storeLinksChanged).
-  function signInOpened() {
+  function signInOpened(ev) {
     var followed = ACCT.signIn;
+    var browser = nativeBrowser();
+    if (browser && followed) {
+      if (ev) ev.preventDefault();
+      ACCT.browser = true;
+      browser.open({ url: followed, presentationStyle: "popover" }).catch(function (e) {
+        console.warn("sign-in page did not open", e);
+        ACCT.browser = false;
+      });
+    }
     setTimeout(function () {
       // Only the link that was followed: by now the family may be on to
       // connecting its next store, whose link is a different one.
@@ -5057,6 +5095,10 @@
   // The server has recorded a sign-in, or the end of one, perhaps from
   // another browser: whatever is on screen moves on by itself.
   function storeLinksChanged() {
+    if (ACCT.browser && S.links[ACCT.chain]) {
+      ACCT.browser = false;
+      nativeBrowser().close().catch(function () {});
+    }
     if ($("acctFoot") && S.links[ACCT.chain]) return openAccounts();
     if ($("acctList")) refreshAccounts();
     drawFoot();
@@ -5405,7 +5447,7 @@
     if (id === "plusLeaveGo") return submitLeavePlus();
     if (id === "storeBuy") return openStore();
     if (id === "storeShare") return shareList();
-    if (id === "storeSignInGo") return signInOpened();
+    if (id === "storeSignInGo") return signInOpened(ev);
     if (id === "storePrint") { closeSheet(); return printBuy(); }
     if (id === "storeSignIn") return startSignIn();
     if (id === "storeAdd") return sendToCart();
@@ -5734,16 +5776,19 @@
   if (window.firebase && FIREBASE_CONFIG.apiKey.indexOf("AIza") === 0) {
     try {
       firebase.initializeApp(FIREBASE_CONFIG);
-      // App Check: reCAPTCHA Enterprise quietly vouches that requests come
-      // from this page on its own addresses, never with a puzzle. The site
-      // key is public, like the apiKey. Before any other service starts.
-      // Not inside the store apps: they run at localhost, where reCAPTCHA
-      // cannot pass, and its scripts would load from outside the app. The
-      // apps need native App Check (Play Integrity, App Attest) before
-      // Firestore enforcement is turned on.
-      if (!EMULATED && firebase.appCheck && !isNativeApp()) {
+      // App Check: before any other service starts, something vouches that
+      // requests come from the real Dinner Decisions. On the website it is
+      // reCAPTCHA Enterprise, quietly, never with a puzzle; the site key is
+      // public, like the apiKey. Inside the store apps reCAPTCHA cannot pass
+      // (they run at localhost), so the phone itself vouches instead:
+      // nativeAppCheck(). With the emulators the website skips it, but the
+      // apps keep it, so the tests run their real path (the emulated server
+      // takes any pass, since it enforces none).
+      if (firebase.appCheck && (isNativeApp() ? nativeAppCheck() : !EMULATED)) {
         try {
-          firebase.appCheck().activate(new firebase.appCheck.ReCaptchaEnterpriseProvider(APP_CHECK_SITE_KEY), true);
+          firebase.appCheck().activate(isNativeApp()
+            ? nativeAppCheckProvider()
+            : new firebase.appCheck.ReCaptchaEnterpriseProvider(APP_CHECK_SITE_KEY), true);
         } catch (e) { console.warn("App Check did not start", e); }
       }
       var store = firebase.firestore();
