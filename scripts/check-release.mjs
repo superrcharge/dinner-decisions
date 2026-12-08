@@ -44,7 +44,7 @@ export function problems({ files, gradle, pbxproj, changelog }) {
   const v = appVersions(gradle, pbxproj);
   if (!v.android || !v.ios.length || v.ios.some((i) => i !== v.android)) {
     out.push(`The iPhone and Android apps must carry the same version: Android ${v.android || "?"}, iPhone ${v.ios.join(", ") || "?"}.`);
-  } else if (!new RegExp("^## " + v.android.replace(/\./g, "\\.") + "\\b", "m").test(String(changelog))) {
+  } else if (!String(changelog).split(/\r?\n/).some((l) => l === "## " + v.android || l.startsWith("## " + v.android + " "))) {
     out.push(`The apps are version ${v.android} but CHANGELOG.md has no "## ${v.android}" section.`);
   }
   return out;

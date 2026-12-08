@@ -37,6 +37,14 @@ test("the apps must match, and a version must be in the changelog", () => {
   assert.match(problems({ files: [], gradle: gradle("1.3"), pbxproj: pbx("1.3"), changelog: log }).join(), /no "## 1.3" section/);
 });
 
+test("the version is matched as plain text, not as a pattern", () => {
+  const other = "# Changelog\n\n## 1.22 - December 9, 2026\n\n## 1.20\n";
+  assert.match(problems({ files: [], gradle: gradle("1.2+"), pbxproj: pbx("1.2+"), changelog: other }).join(), /no "## 1\.2\+" section/);
+  assert.match(problems({ files: [], gradle: gradle("1.2"), pbxproj: pbx("1.2"), changelog: other }).join(), /no "## 1\.2" section/);
+  assert.deepEqual(problems({ files: [], gradle: gradle("1.2+"), pbxproj: pbx("1.2+"), changelog: "## 1.2+ - soon\n" }), []);
+  assert.deepEqual(problems({ files: [], gradle: gradle("1.2"), pbxproj: pbx("1.2"), changelog: "## 1.2\r\n" }), []);
+});
+
 test("app code changed without the changelog is refused; with it, passes", () => {
   const base = { gradle: gradle("1.2"), pbxproj: pbx("1.2"), changelog: log };
   assert.match(problems({ ...base, files: ["index.html", "tests/e2e/app.spec.mjs"] }).join(), /CHANGELOG\.md/);
