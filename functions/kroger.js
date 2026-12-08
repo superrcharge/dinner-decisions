@@ -22,6 +22,8 @@ export const CART_SCOPE = "cart.basic:write";
 const APP_SCOPE = "product.compact";
 const IMAGE_SIZES = ["small", "thumbnail", "medium"];
 
+const AGENT = "DinnerDecisions/1.0 (+https://dinnerdecisions.app)";
+
 export class KrogerError extends Error {
   constructor(status, code, detail) {
     super(`Kroger answered ${status}${code ? " " + code : ""}${detail ? ": " + detail : ""}`);
@@ -50,6 +52,8 @@ export const CHAINS_OFFERED = [
   "HART",       // Harris Teeter
   "FOOD4LESS"   // Food 4 Less
 ];
+// The same list in words, for a line shown when Kroger does not answer.
+export const KROGER_FAMILY = "Kroger, Harris Teeter and Food 4 Less";
 
 // The offered chains as Kroger describes them today. A chain must also have
 // a website of its own and take pickup or delivery orders, which is what
@@ -225,7 +229,10 @@ export function krogerClient({ base = DEFAULT_BASE, clientId, clientSecret, fetc
   let app = null; // the app's own token, kept until shortly before it runs out
 
   async function send(path, options) {
-    const r = await fetchImpl(root + path, { ...options, signal: AbortSignal.timeout(10000) });
+    // Named plainly: Kroger's gateway turns away requests from a data
+    // centre that only say "node".
+    const headers = { "User-Agent": AGENT, "Accept-Language": "en-US", ...(options && options.headers) };
+    const r = await fetchImpl(root + path, { ...options, headers, signal: AbortSignal.timeout(10000) });
     const raw = await r.text();
     let body = null;
     try { body = raw ? JSON.parse(raw) : null; } catch (e) { body = null; }
@@ -233,7 +240,11 @@ export function krogerClient({ base = DEFAULT_BASE, clientId, clientSecret, fetc
       // Kroger answers {error, error_description} for sign-in trouble and
       // {errors: {code, reason}} (or the same without the wrapper) otherwise.
       const err = (body && (body.errors || body)) || {};
-      throw new KrogerError(r.status, text(err.code || err.error, 60), text(err.reason || err.error_description, 200));
+      // An answer that is not Kroger's own JSON (a gateway's refusal page,
+      // say) is kept in short, with which call it was, so the log can tell
+      // the two apart.
+      const said = text(err.reason || err.error_description, 200) || text(String(raw).replace(/<[^>]*>/g, " "), 160);
+      throw new KrogerError(r.status, text(err.code || err.error, 60), `${said} [${path.split("?")[0]}]`);
     }
     return body;
   }

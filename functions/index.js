@@ -39,7 +39,7 @@ import { onDocumentDeleted, onDocumentWritten } from "firebase-functions/v2/fire
 import { setGlobalOptions, logger } from "firebase-functions/v2";
 import { defineSecret, defineString } from "firebase-functions/params";
 import { walmartClient, itemKey, DEFAULT_BASE as WALMART_DEFAULT_BASE } from "./walmart.js";
-import { krogerClient, searchTerm, cartUrl, pkce, KrogerError, DEFAULT_BASE as KROGER_DEFAULT_BASE } from "./kroger.js";
+import { krogerClient, searchTerm, cartUrl, pkce, KrogerError, KROGER_FAMILY, DEFAULT_BASE as KROGER_DEFAULT_BASE } from "./kroger.js";
 import { seal, open } from "./tokenbox.js";
 import { everyoneVoted, currentWeek, tokenOk, allVotedMessage, pushMessage, deadToken } from "./notify.js";
 
@@ -170,7 +170,8 @@ function kroger() {
 }
 
 function unavailable(e, who) {
-  logger.warn("store call failed", { who, status: e && e.status, code: e && e.code, message: String(e && e.message).slice(0, 300) });
+  // "detail", not "message": the logger keeps "message" for its own line.
+  logger.warn("store call failed", { who, status: e && e.status, code: e && e.code, detail: String(e && e.message).slice(0, 300) });
   return new HttpsError("unavailable", who === "walmart"
     ? "Walmart is not answering right now. Try again in a minute."
     : "The store is not answering right now. Try again in a minute.");
@@ -374,14 +375,18 @@ export const storeAccounts = onCall({ ...CALL, secrets: STORE_SECRETS }, async (
   links.forEach((l) => { if (l.get("linked") === true) linked.add(l.id); });
 
   const accounts = [];
+  const notes = [];
   if (on.includes("kroger")) {
     const picked = Object.keys(mine).filter((c) => mine[c].provider === "kroger");
     await spend(hid, "krogerStores", 1 + picked.length, "locations");
-    let chains;
+    // Kroger not answering must not take the other stores down with it:
+    // its chains are left out, with a line saying so.
+    let chains = new Map();
     try {
       chains = await kroger().chains();
     } catch (e) {
-      throw unavailable(e, "kroger");
+      unavailable(e, "kroger");
+      notes.push(KROGER_FAMILY + " are not answering right now. Try again later.");
     }
     for (const c of chains.values()) {
       let store = null;
@@ -404,7 +409,7 @@ export const storeAccounts = onCall({ ...CALL, secrets: STORE_SECRETS }, async (
       picked: !!w, linked: !!w
     });
   }
-  return { accounts };
+  return { accounts, note: notes.join(" ") };
 });
 
 function listItems(req) {

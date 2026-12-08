@@ -98,6 +98,8 @@ On iPhone and iPad it opens the share sheet with that list as a PDF instead, bec
 
 Easy Mode sends the week's **To buy** list straight into the family's grocery store cart, for pickup or delivery.
 It is in a free beta for the families already using the app, with a limited number of spots.
+The beta went live on December 7, 2026.
+**Only Walmart is offered on the live site for now**: the Kroger family is hidden (`STORE_PROVIDERS=walmart` in `functions/.env`) until Kroger allows the server (see "Kroger turns the live server away" below).
 In the code and the database it is still called `plus` (`billing/plan`, `joinPlusBeta`, `plus.spec.mjs`); Easy Mode is only the name families see.
 
 It is on the website only; the store apps do not show it yet ([Store apps](#store-apps-android-and-iphone)).
@@ -209,7 +211,25 @@ mise run functions-test     # parsing, signing, sign-in, the token lock and the 
 mise run functions-deploy   # publish the functions (Blaze, secrets set first)
 ```
 
-**Launching the beta** (in this order, only with Mike's go):
+**Launched December 7, 2026**, on Mike's go, in the order below.
+What the first publish taught, for the next project or a rebuild:
+
+- A deploy with nobody at the keyboard stops for any setting it is not given, default or not, so `functions/.env` spells every one out.
+- The first deploy of 2nd gen functions fails part way while Google finishes its own set-up ("retry in a few minutes"). A function whose first create failed that way is left closed to the public: the browser sees a CORS error and the app says "Something went wrong". Updating it does not fix that. Delete those functions (`firebase functions:delete <names> --region us-central1`) and deploy again.
+- `firebase functions:artifacts:setpolicy --location us-central1 --days 1` was set, so old build images do not pile up into a bill.
+- Check each callable answers a browser after a deploy: an `OPTIONS` request with `Origin: https://dinnerdecisions.app` should answer 204, not 403.
+
+**Kroger turns the live server away.** Seen December 7, 2026 and not fixed.
+The app's sign-in to Kroger's API works from Cloud Functions (us-central1), but every lookup after it (`/v1/chains` first) is answered 403 "Access Denied" by the gateway in front of api.kroger.com, not by Kroger's API itself.
+The same code and keys work from a home connection, so the gateway is refusing where the request comes from.
+On Mike's word the same night, the Kroger family was hidden: `functions/.env` has `STORE_PROVIDERS=walmart`, so Store Accounts offers Walmart alone and says nothing about Kroger.
+To bring them back, set it to `kroger,walmart` and run `mise run functions-deploy`.
+If Kroger stops answering while it is on, Store Accounts still leaves the Kroger family out with a line saying so, and Walmart keeps working.
+Asked through Kroger's developer Technical Support form (developer.kroger.com, Support, Contact Us, Issues Using Our APIs).
+Nothing was done to get around the refusal, and nothing should be: the fix is Kroger allowing the app's server (ask Kroger developer support, giving the app's client id and the Reference number from the log), or a fixed outgoing address Kroger agrees to.
+The server log line `store call failed` carries what the gateway said.
+
+**The launch steps** (in this order, only with Mike's go):
 
 1. On the Kroger developer app, add the redirect address `https://dinnerdecisions.app/store/kroger/callback`, and fill in the homepage, Terms and Privacy links shown on Kroger's consent screen.
 2. Put the secrets into Secret Manager, run by Mike himself so no key passes through a chat: `npx firebase functions:secrets:set KROGER_CLIENT_ID`, `... KROGER_CLIENT_SECRET`, `... KROGER_TOKEN_KEY` (a fresh `openssl rand -base64 32`), `... WALMART_CONSUMER_ID` and `... WALMART_PRIVATE_KEY --data-file <path to private_key.pem>`.

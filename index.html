@@ -2501,7 +2501,7 @@
   // A function rather than two vars, so it is ready however early the first
   // render runs.
   function currentPolicy() {
-    return { version: "2026-11-17", date: "November 17, 2026" };
+    return { version: "2026-12-07", date: "December 7, 2026" };
   }
 
   function policyNotice() {
@@ -4762,7 +4762,7 @@
   // and which item is opened up to choose a different product. ACCT is the
   // Store Accounts sheet. Both last only while the page is open.
   var SEND = { chain: "", store: null, hint: null, items: [], pick: {}, open: null, added: 0, load: 0 };
-  var ACCT = { list: [], load: 0, chain: "", at: null, stores: [], zip: "", saving: false, signIn: "" };
+  var ACCT = { list: [], note: "", load: 0, chain: "", at: null, stores: [], zip: "", saving: false, signIn: "" };
 
   // The stores a list can go to right now: picked, and signed in where the
   // store needs it.
@@ -4791,6 +4791,7 @@
     callable("storeAccounts")({ hid: S.hid }).then(function (r) {
       if (mine !== ACCT.load) return;
       ACCT.list = (r.data && r.data.accounts) || [];
+      ACCT.note = (r.data && r.data.note) || "";
       done(null);
     }).catch(function (e) {
       if (mine !== ACCT.load) return;
@@ -4875,6 +4876,8 @@
           : add(a) + (a.picked ? '<div class="acct-actions">' + tiny("btn-quiet", "acctdrop", a.chain, "Remove") + "</div>" : "")) +
         "</div>";
     }).join("") || '<p class="store-wait">No store can be connected right now.</p>';
+    // A store family that is not answering is left out above and named here.
+    if (ACCT.note) box.innerHTML += '<p class="store-wait" id="acctNote">' + esc(ACCT.note) + "</p>";
   }
 
   // Step one of connecting a store: which one, by ZIP code.
