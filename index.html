@@ -3849,15 +3849,44 @@
   // On the new address: join the family the old address sent, as the same
   // person, and retire the old address's place in the family. Only a phone
   // that is in no family yet is ever moved, so a crafted link cannot pull a
-  // phone out of the family it is in.
+  // phone out of the family it is in. And the phone is asked first, by the
+  // family's name: anyone can write a move link, so following one must never
+  // put a phone in a family (or make it a manager) without a tap.
+  function moveOk(m) {
+    return !!m && typeof m === "object" && /^[A-Za-z0-9]{1,40}$/.test(String(m.h || "")) && /^[A-Za-z0-9-]{1,40}$/.test(String(m.c || ""));
+  }
+
   function performMove(m) {
-    var hid = String(m.h || ""), code = String(m.c || ""), pid = String(m.p || ""), oldUid = String(m.u || "");
-    if (S.hid || !/^[A-Za-z0-9]{1,40}$/.test(hid) || !/^[A-Za-z0-9-]{1,40}$/.test(code)) return;
+    if (S.hid || !moveOk(m)) return;
+    serverGet(S.db.collection("households").doc(String(m.h))).then(function (snap) {
+      if (S.hid) return;
+      if (!snap.exists) { openJoin(""); return dialogError("That link’s family is not there any more. Ask for the code."); }
+      var name = str((snap.data() || {}).name, "this family");
+      S.move = m;
+      openDialog("Join a family",
+        '<h2 class="dialog-title">Join ' + esc(name) + "?</h2>" +
+        '<div class="menu-note">This link adds this phone to <strong>' + esc(name) + "</strong>. " +
+        "Join only if it came from your own family&rsquo;s Dinner Decisions.</div>" +
+        '<div class="menu-stack"><button class="btn btn-primary" id="moveJoin" type="button">Join</button></div>' +
+        errorLine() + cancelRow("Not Now"), "moveJoin");
+    }).catch(function (e) {
+      console.warn("move lookup failed", e);
+      openJoin("");
+      dialogError(failText(e));
+    });
+  }
+
+  function confirmMove() {
+    var m = S.move;
+    if (!$("moveJoin") || $("moveJoin").disabled || S.hid || !moveOk(m)) return;
+    var hid = String(m.h), code = String(m.c), pid = String(m.p || ""), oldUid = String(m.u || "");
+    busy("moveJoin", true, "Joining…");
     var house = S.db.collection("households").doc(hid);
     var mine = house.collection("members").doc(S.uid);
     withTimeout(mine.set({ code: code, joinedAt: nowIso() })).then(function () {
       return serverGet(house);
     }).then(function (snap) {
+      S.move = null;
       if (/^[A-Za-z0-9]{1,128}$/.test(oldUid) && oldUid !== S.uid) {
         house.collection("members").doc(oldUid).delete().catch(function () {});
       }
@@ -5420,7 +5449,7 @@
     // Clicks can land on a child span, so resolve the owning control.
     var hit = ev.target.closest
       ? ev.target.closest("#whoBtn,#showAddName,#sheetBackdrop,#personAdd,#clearBtn,#refreshBtn,#updateBtn,#managerBtn,#managePinGo,#stopManagingBtn,#addBtn,#manageAddBtn,#tab-pick,#tab-shop,#tab-manage," +
-          "#welcomeStart,#welcomeJoin,#startGo,#joinGo,#dlgCancel,#dlgClose,#inviteBtn,#shareInvite,#copyCode,#manageInvite,#manageNewCode,#newCodeGo,#leaveFamily,#leaveGo,#deleteFamily,#deleteGo,#starterBtn,#sharePlan,#shareBuy,#printBuy,#moveRetry,#movedCopy," +
+          "#welcomeStart,#welcomeJoin,#startGo,#joinGo,#dlgCancel,#dlgClose,#inviteBtn,#shareInvite,#copyCode,#manageInvite,#manageNewCode,#newCodeGo,#leaveFamily,#leaveGo,#deleteFamily,#deleteGo,#starterBtn,#sharePlan,#shareBuy,#printBuy,#moveRetry,#moveJoin,#movedCopy," +
           "#plusJoin,#plusLeave,#plusLeaveGo,#storeBuy,#storeFind,#storeCart,#storeShare,#storePrint,#storeSignIn,#storeSignInGo,#storeAdd")
       : null;
     var id = hit ? hit.id : ev.target.id;
@@ -5428,6 +5457,7 @@
     if (id === "whoBtn") return openSheet();
     if (id === "sheetBackdrop" || id === "dlgCancel" || id === "dlgClose") return closeSheet();
     if (id === "moveRetry") return handOff();
+    if (id === "moveJoin") return confirmMove();
     if (id === "movedCopy") return copyMovedCode();
     if (id === "showAddName") return openSheet(true);
     if (id === "personAdd") return submitPerson($("personInput").value);
@@ -5818,7 +5848,7 @@
         if (!S.hid) { S.ready = true; status("Not joined"); render(); }
         else connect(store);
         releaseWaiters();
-        if (MOVE && typeof MOVE === "object") performMove(MOVE);
+        if (MOVE) performMove(MOVE);
       });
 
       firebase.auth().signInAnonymously().catch(function (e) { offline(e); });

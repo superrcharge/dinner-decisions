@@ -19,7 +19,7 @@ function key(secret) {
 
 export function seal(value, secret, bound = "") {
   const iv = crypto.randomBytes(12);
-  const c = crypto.createCipheriv("aes-256-gcm", key(secret), iv);
+  const c = crypto.createCipheriv("aes-256-gcm", key(secret), iv, { authTagLength: 16 });
   c.setAAD(Buffer.from(String(bound)));
   const body = Buffer.concat([c.update(JSON.stringify(value), "utf8"), c.final()]);
   return ["v1", iv.toString("base64url"), c.getAuthTag().toString("base64url"), body.toString("base64url")].join(".");
@@ -30,7 +30,8 @@ export function seal(value, secret, bound = "") {
 export function open(box, secret, bound = "") {
   const [v, iv, tag, body] = String(box || "").split(".");
   if (v !== "v1" || !iv || !tag || !body) throw new Error("Not a token box.");
-  const d = crypto.createDecipheriv("aes-256-gcm", key(secret), Buffer.from(iv, "base64url"));
+  // The full 16-byte seal, never a shortened one, which would be easier to forge.
+  const d = crypto.createDecipheriv("aes-256-gcm", key(secret), Buffer.from(iv, "base64url"), { authTagLength: 16 });
   d.setAAD(Buffer.from(String(bound)));
   d.setAuthTag(Buffer.from(tag, "base64url"));
   return JSON.parse(Buffer.concat([d.update(Buffer.from(body, "base64url")), d.final()]).toString("utf8"));

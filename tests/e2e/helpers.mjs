@@ -21,6 +21,9 @@ export async function phone(browser, opts = {}) {
   const page = await ctx.newPage();
   page.errors = [];
   page.on("pageerror", (e) => page.errors.push(e.message));
+  // Anything the Content Security Policy blocks counts as an error too, so
+  // every test also checks the policy lets the page do all it needs to.
+  page.on("console", (m) => { if (m.type() === "error" && /Content Security Policy/i.test(m.text())) page.errors.push(m.text()); });
   // Holds anonymous sign-in back until the test calls page.releaseSignIn(),
   // to act in the moment before a phone is signed in.
   if (opts.holdSignIn) {

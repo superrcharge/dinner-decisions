@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { everyoneVoted, currentWeek, tokenOk, allVotedMessage, pushMessage, deadToken } from "../notify.js";
+import { everyoneVoted, currentWeek, newWeek, tokenOk, allVotedMessage, pushMessage, deadToken, MAX_PEOPLE } from "../notify.js";
 
 const people = [{ id: "ana" }, { id: "ben" }, { id: "cal" }];
 const vote = (personId, mealIds) => ({ personId, mealIds });
@@ -21,6 +21,25 @@ test("a family of one, or of none, is never told", () => {
   assert.equal(everyoneVoted([{ id: "ana" }], [vote("ana", ["tacos"])]), false);
   assert.equal(everyoneVoted([], []), false);
   assert.equal(everyoneVoted(null, null), false);
+});
+
+test("a family far bigger than any real one is never counted, so one vote cannot cost thousands of reads", () => {
+  const crowd = Array.from({ length: MAX_PEOPLE + 1 }, (_, i) => ({ id: "p" + i }));
+  const all = crowd.map((p) => vote(p.id, ["tacos"]));
+  assert.equal(everyoneVoted(crowd, all), false);
+  assert.equal(everyoneVoted(crowd.slice(0, MAX_PEOPLE), all), true);
+});
+
+test("each week is announced once: going back to an earlier week, or switching to and fro, tells nobody again", () => {
+  assert.equal(newWeek(undefined, "2026-12-06"), true);
+  assert.equal(newWeek("", "2026-12-06"), true);
+  assert.equal(newWeek("2026-11-29", "2026-12-06"), true);
+  assert.equal(newWeek("2026-12-06", "2026-12-06"), false);
+  // Votes saved for last week after this week was announced, then this
+  // week's again: one message, not one per switch.
+  assert.equal(newWeek("2026-12-06", "2026-11-29"), false);
+  assert.equal(newWeek("2026-12-06", "2026-12-05"), false);
+  for (const bad of ["", "soon", null, undefined]) assert.equal(newWeek("2026-11-29", bad), false);
 });
 
 test("only this week's votes can finish a week", () => {

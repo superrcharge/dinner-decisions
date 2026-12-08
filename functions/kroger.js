@@ -223,6 +223,8 @@ export function cartBody(upcs) {
 
 /* ---------------- the client ---------------- */
 
+export const CHAINS_KEEP_MS = 60 * 60 * 1000;
+
 export function krogerClient({ base = DEFAULT_BASE, clientId, clientSecret, fetchImpl = fetch, now = Date.now }) {
   const root = base.replace(/\/+$/, "");
   const basic = "Basic " + Buffer.from(`${clientId}:${clientSecret}`).toString("base64");
@@ -285,7 +287,20 @@ export function krogerClient({ base = DEFAULT_BASE, clientId, clientSecret, fetc
     }
   }
 
-  const chains = async () => parseChains(await get("/v1/chains"));
+  // The chains on offer change perhaps once a year, and Kroger counts a call
+  // for them against the same small daily allowance as store lookups. So
+  // the answer is kept for an hour rather than asked for with every lookup;
+  // a failed answer is not kept. It names chains, never a shopper or where
+  // one is.
+  let chainsKept = null;
+  const chains = async () => {
+    if (chainsKept && now() - chainsKept.at < CHAINS_KEEP_MS) return chainsKept.value;
+    const at = now();
+    const p = get("/v1/chains").then(parseChains);
+    chainsKept = { at, value: p };
+    p.catch(() => { if (chainsKept && chainsKept.value === p) chainsKept = null; });
+    return p;
+  };
 
   return {
     chains,

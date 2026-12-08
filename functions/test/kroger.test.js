@@ -241,7 +241,7 @@ test("the client signs in as the app once, then asks for stores and products wit
 
   // Half an hour on, the app's token has run out and a new one is fetched.
   clock += 1800 * 1000;
-  await c.chains();
+  await c.stores("28306");
   assert.equal(k.calls.filter((x) => x.path === "/v1/connect/oauth2/token").length, 2);
 });
 
@@ -292,6 +292,46 @@ test("a Kroger error carries its status and Kroger's own code", async () => {
   const odd = pretend({ "/v1/connect/oauth2/token": () => new Response(JSON.stringify({ access_token: "a", expires_in: 1800 }), { status: 200 }) });
   const c2 = krogerClient({ base: "https://example.test", clientId: "app", clientSecret: "shh", fetchImpl: odd.fetchImpl });
   await assert.rejects(c2.exchange({ code: "c", verifier: "v", redirectUri: "r" }), (e) => e.code === "no-refresh-token");
+});
+
+test("the list of chains is asked for once an hour, not with every store lookup", async () => {
+  const k = pretend();
+  let clock = 1000;
+  const c = krogerClient({ base: "https://example.test", clientId: "app", clientSecret: "shh", fetchImpl: k.fetchImpl, now: () => clock });
+  const chainCalls = () => k.calls.filter((x) => x.path === "/v1/chains").length;
+  await c.stores("28306");
+  await c.store("09700025");
+  await c.stores("28306", "hart");
+  await c.chains();
+  assert.equal(chainCalls(), 1);
+  assert.equal(k.calls.filter((x) => x.path.startsWith("/v1/locations")).length, 3);
+  clock += 60 * 60 * 1000;
+  await c.store("09700025");
+  assert.equal(chainCalls(), 2);
+});
+
+test("a failed chains answer is not kept: the next lookup asks again", async () => {
+  let fail = true;
+  const k = pretend({
+    "/v1/chains": () => fail ? new Response(JSON.stringify({ errors: { code: "X", reason: "down" } }), { status: 503 }) : new Response(JSON.stringify(CHAINS), { status: 200 })
+  });
+  const c = krogerClient({ base: "https://example.test", clientId: "app", clientSecret: "shh", fetchImpl: k.fetchImpl });
+  await assert.rejects(c.chains());
+  fail = false;
+  assert.equal((await c.chains()).size, 3);
+});
+
+test("a token box with a shortened seal does not open", () => {
+  const key = crypto.randomBytes(32).toString("base64");
+  const box = seal({ refresh: "r-1" }, key, "famA");
+  const parts = box.split(".");
+  // GCM accepts tags as short as 4 bytes unless told otherwise, which makes
+  // a forged box far easier to guess.
+  for (const n of [4, 8, 12, 15]) {
+    const short = [...parts];
+    short[2] = Buffer.from(parts[2], "base64url").subarray(0, n).toString("base64url");
+    assert.throws(() => open(short.join("."), key, "famA"));
+  }
 });
 
 test("the token box opens only with its key, for its own family, and unaltered", () => {

@@ -11,7 +11,7 @@
     "test:live": "firebase projects:list && playwright test --config playwright.live.config.mjs",
     "test:functions": "npm --prefix functions test",
     "functions:deploy": "firebase deploy --only functions",
-    "test:app": "node --test --test-concurrency=1 tests/app-build.test.mjs tests/app-links.test.mjs tests/app-notify.test.mjs tests/app-easy-mode.test.mjs",
+    "test:app": "node --test --test-concurrency=1 tests/app-build.test.mjs tests/app-links.test.mjs tests/app-notify.test.mjs tests/app-easy-mode.test.mjs tests/site-headers.test.mjs",
     "app:build": "node scripts/build-app.mjs && cap sync"
   },
   "devDependencies": {

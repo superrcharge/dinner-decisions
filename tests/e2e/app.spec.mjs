@@ -434,7 +434,7 @@ test("in the iPhone app, a store's sign-in opens in a sheet over the app, which 
   await sheet.click("#allow");
   await sheet.waitForURL(/storeCallback/);
   await expect(sheet.locator("h1")).toHaveText("Your store account is connected");
-  await expect(sheet.locator("p")).toHaveText("Your list can go straight to this store's cart from now on. Close this page to go back to Dinner Decisions.");
+  await expect(sheet.locator("p")).toHaveText("This store account is now connected to The Riveras in Dinner Decisions. Your list can go straight to this store's cart from now on. Close this page to go back to Dinner Decisions.");
   await expect(sheet.locator("a")).toHaveCount(0);
 
   // The app has moved on by itself and closed the sheet.

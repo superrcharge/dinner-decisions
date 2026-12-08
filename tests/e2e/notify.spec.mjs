@@ -7,7 +7,7 @@
 
 import fs from "node:fs";
 import { test, expect } from "@playwright/test";
-import { phone, startFamily, joinWith, addMe, tile, pick, addresses, sentTo, listValues as values, noErrors } from "./helpers.mjs";
+import { phone, startFamily, joinWith, addMe, tile, pick, addresses, sentTo, stored, listValues as values, noErrors } from "./helpers.mjs";
 
 const TOKEN = "fGx1_test-ADDRESS:APA91b" + "Z".repeat(120);
 
@@ -122,6 +122,44 @@ test("a phone that says no, or cannot show notifications, is told why and stays 
   await expect(old.locator("#notifyNote")).toHaveText("This browser cannot show notifications.");
 
   noErrors(ana, old);
+});
+
+test("votes switched to and fro between two weeks send one message a week, not one per switch", async ({ browser }) => {
+  const ana = await phone(browser);
+  await ana.context().grantPermissions(["notifications"]);
+  await pretendMessaging(ana);
+  const { code } = await startFamily(ana, "The Riveras", "Ana");
+  const hid = await ana.evaluate(() => localStorage.getItem("dinner.householdId"));
+  const ben = await phone(browser);
+  await joinWith(ben, code);
+  await addMe(ben, "Ben");
+  await ana.click("#tab-manage");
+  await ana.click("#notifyToggle");
+  await expect.poll(async () => (await addresses(hid)).length).toBe(1);
+
+  // Two week ids the server takes as current, neither the page's own week.
+  const people = ((await stored(`households/${hid}/people`)).documents || []).map((d) => d.name.split("/").pop());
+  expect(people).toHaveLength(2);
+  const day = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+  const [early, late] = [day(-3), day(-2), day(-1), day(0)].filter((d) => new Date(d + "T00:00:00Z").getUTCDay() !== 0).slice(0, 2);
+
+  // A member who wants to annoy the family writes everyone's votes itself.
+  const allVote = (weekId) => ana.evaluate(([h, w, ids]) => {
+    const votes = firebase.firestore().collection("households").doc(h).collection("votes");
+    return Promise.all(ids.map((p) => votes.doc("x-" + w + "-" + p).set({ weekId: w, personId: p, mealIds: ["tacos"], updatedAt: new Date().toISOString() })));
+  }, [hid, weekId, people]);
+
+  await allVote(early);
+  await expect.poll(async () => (await sentTo(hid)).length, { timeout: 20000 }).toBe(1);
+  await allVote(late);
+  await expect.poll(async () => (await sentTo(hid)).length, { timeout: 20000 }).toBe(2);
+  for (const w of [early, late, early, late]) {
+    await allVote(w);
+    await ana.waitForTimeout(1500);
+  }
+  await ana.waitForTimeout(4000);
+  expect(await sentTo(hid)).toHaveLength(2);
+  noErrors(ana, ben);
 });
 
 test("a phone whose permission is taken away later is switched off, and its address leaves the family", async ({ browser }) => {
