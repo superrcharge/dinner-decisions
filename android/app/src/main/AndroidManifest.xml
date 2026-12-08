@@ -33,6 +33,21 @@
             </intent-filter>
         </activity>
 
+        <!-- "Everyone has voted", the one notification the server sends
+             (index.html, "everyone-has-voted notifications"). Android shows
+             it itself while the app is closed, so how it looks is said
+             here: the pot outline, the app's green, and the channel the
+             page makes when the switch is turned on (PUSH.channel; a test
+             checks the two names match). A tap opens the app. -->
+        <meta-data android:name="com.google.firebase.messaging.default_notification_icon" android:resource="@drawable/ic_stat_notify" />
+        <meta-data android:name="com.google.firebase.messaging.default_notification_color" android:resource="@color/notify_accent" />
+        <meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="all-voted" />
+        <!-- Until someone turns the switch on, the phone is not registered
+             with Firebase Cloud Messaging at all: opening the app is not
+             enough. Nothing is measured either. -->
+        <meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false" />
+        <meta-data android:name="firebase_analytics_collection_enabled" android:value="false" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

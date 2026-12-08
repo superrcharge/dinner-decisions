@@ -13,5 +13,11 @@
 	     (checkAgeSignals in index.html). -->
 	<key>com.apple.developer.declared-age-range</key>
 	<true/>
+	<!-- Push notifications, for "Everyone has voted" (index.html,
+	     "everyone-has-voted notifications"). Xcode signs a build from Xcode
+	     with this value and changes it to "production" by itself when it
+	     exports for TestFlight and the App Store. -->
+	<key>aps-environment</key>
+	<string>development</string>
 </dict>
 </plist>

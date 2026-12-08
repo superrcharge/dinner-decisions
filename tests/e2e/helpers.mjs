@@ -93,6 +93,14 @@ export async function stored(path) {
   return j;
 }
 
+// "Everyone has voted": the notification addresses a family's phones have
+// left (no phone can list them), and what the emulator's server wrote down
+// instead of sending (PUSH_SINK=log in functions/.env.local).
+export const listValues = (list) => ((list && list.arrayValue && list.arrayValue.values) || []).map((v) => v.stringValue);
+export const addresses = async (hid) => ((await stored(`households/${hid}/notify`)) || {}).documents || [];
+export const sentTo = async (hid) => (((await stored("config/pushLog/sent")) || {}).documents || [])
+  .filter((d) => d.fields.hid.stringValue === hid);
+
 export async function storedCount(collectionPath) {
   const j = await stored(collectionPath);
   return j && j.documents ? j.documents.length : 0;

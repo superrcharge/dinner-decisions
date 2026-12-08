@@ -19,8 +19,8 @@ android {
         applicationId "app.dinnerdecisions"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode 2
+        versionName "1.1"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -69,6 +69,11 @@ dependencies {
 
 apply from: 'capacitor.build.gradle'
 
+// google-services.json names the Firebase project to the phone's own Cloud
+// Messaging, which hands out the address the "Everyone has voted"
+// notification is sent to. It holds the same kind of public settings as
+// FIREBASE_CONFIG in index.html and is kept in git; without it the app still
+// builds and runs, and only that switch answers "That did not work."
 try {
     def servicesJSON = file('google-services.json')
     if (servicesJSON.text) {

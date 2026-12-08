@@ -25,8 +25,9 @@ execFileSync(process.execPath, ["scripts/build-site.mjs"], { stdio: "inherit" })
 
 rmSync(OUT, { recursive: true, force: true });
 cpSync("dist", OUT, { recursive: true });
-// The notification worker is for browsers. The apps never start it (the
-// switch is not shown in them) and it loads Firebase from gstatic.com, so it
+// The notification worker is for browsers. The apps never start it: they
+// get their notification address from the phone itself (the
+// FirebaseMessaging plugin). It also loads Firebase from gstatic.com, so it
 // stays out of the bundle.
 rmSync(OUT + "/firebase-messaging-sw.js");
 mkdirSync(OUT + "/vendor", { recursive: true });

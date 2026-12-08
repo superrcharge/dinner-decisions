@@ -4230,9 +4230,26 @@
   // to it when a vote completes the week (functions/index.js, votesChanged).
   // The address says nothing about who the phone belongs to.
   //
-  // On the website only for now. The store apps cannot use a browser's
-  // notifications; they need the phones' own (store/README.md).
-  var PUSH = { worker: "firebase-messaging-sw.js", note: "" };
+  // The website asks the browser for that address. The store apps cannot
+  // use a browser's notifications, so there the phone's own Cloud Messaging
+  // hands it out (the FirebaseMessaging plugin, store/README.md). Either way
+  // it is the same kind of address, kept in the same place, and the server
+  // sends to both alike.
+  var PUSH = {
+    worker: "firebase-messaging-sw.js",
+    note: "",
+    // Android files each kind of notification under a named channel the
+    // person can silence on its own. The Android app's manifest names this
+    // one as where a message from the server goes.
+    channel: {
+      id: "all-voted",
+      name: "Everyone has voted",
+      description: "One notification a week, when the last person in the family votes.",
+      importance: 3
+    }
+  };
+
+  function nativePush() { return nativePlugin("FirebaseMessaging"); }
 
   // The messaging script sits beside the Firebase script this page already
   // loaded, so the two are always the same version.
@@ -4242,7 +4259,8 @@
   }
 
   function pushHere() {
-    return !isNativeApp() && "Notification" in window && "serviceWorker" in navigator && "PushManager" in window;
+    if (isNativeApp()) return !!nativePush();
+    return "Notification" in window && "serviceWorker" in navigator && "PushManager" in window;
   }
 
   function notifyOn() { return LS.get("notifyAllVoted") === "1"; }
@@ -4264,6 +4282,18 @@
   }
 
   function pushToken() {
+    var fm = nativePush();
+    if (fm) {
+      // The channel is made before the first address is asked for, so the
+      // first notification already lands in it. Making it again changes
+      // nothing. iPhone has no channels, and Android 7 has none either.
+      var channel = window.Capacitor.getPlatform() === "android"
+        ? fm.createChannel(PUSH.channel).catch(function () {})
+        : Promise.resolve();
+      return channel
+        .then(function () { return fm.getToken(); })
+        .then(function (r) { return r && r.token; });
+    }
     return loadMessaging()
       .then(function () { return navigator.serviceWorker.register(PUSH.worker); })
       .then(function (reg) { return firebase.messaging().getToken({ serviceWorkerRegistration: reg }); });
@@ -4276,28 +4306,52 @@
   }
 
   function setNotify(on) {
+    var fm = nativePush();
     if (!on) {
       LS.del("notifyAllVoted");
       var gone = S.db && S.hid && S.uid ? notifyRef().delete().catch(function () {}) : Promise.resolve();
       return gone.then(function () {
+        if (fm) return fm.deleteToken().catch(function () {});
         return firebase.messaging ? firebase.messaging().deleteToken().catch(function () {}) : null;
       }).then(function () { return false; });
     }
-    return Notification.requestPermission().then(function (p) {
-      if (p !== "granted") return false;
+    var ask = fm
+      ? fm.requestPermissions().then(function (p) { return !!p && p.receive === "granted"; })
+      : Notification.requestPermission().then(function (p) { return p === "granted"; });
+    return ask.then(function (ok) {
+      if (!ok) return false;
       return pushToken().then(saveNotify);
     });
   }
 
+  // The permission was taken away in the phone's or the browser's settings:
+  // the switch goes off and the address leaves the family, so the server
+  // stops sending to a phone that would show nothing.
+  function notifyBlocked() {
+    LS.del("notifyAllVoted");
+    if (S.db && S.hid && S.uid) notifyRef().delete().catch(function () {});
+    renderNotify();
+  }
+
   // Run when the family loads. A phone that has this on puts its address
-  // back each time, because the browser can change it. One that can no
-  // longer show notifications (the permission was taken away) is switched
-  // off. Leaving a family switches it off too (forgetHousehold).
+  // back each time, because the browser or the phone can change it. One that
+  // can no longer show notifications (the permission was taken away) is
+  // switched off. Leaving a family switches it off too (forgetHousehold).
   function syncNotify() {
     if (!notifyOn() || !pushHere() || !S.hid) return;
-    pushToken().then(saveNotify).catch(function (e) {
+    var fm = nativePush();
+    // A phone still hands out an address after its permission is taken
+    // away, so the app asks about the permission itself. A browser refuses
+    // the address instead, below.
+    var allowed = fm
+      ? fm.checkPermissions().then(function (p) { return !p || p.receive !== "denied"; })
+      : Promise.resolve(true);
+    allowed.then(function (ok) {
+      if (!ok) return notifyBlocked();
+      return pushToken().then(saveNotify);
+    }).catch(function (e) {
       // Cloud Messaging's own word for "this browser no longer allows it".
-      if (e && e.code === "messaging/permission-blocked") { LS.del("notifyAllVoted"); renderNotify(); }
+      if (e && e.code === "messaging/permission-blocked") notifyBlocked();
       else console.warn("notification address not refreshed", e);
     });
   }
@@ -4314,8 +4368,8 @@
   function renderNotify() {
     var row = $("notifyRow"), note = $("notifyNote"), btn = $("notifyToggle");
     if (!row) return;
-    // The apps show none of it yet.
-    row.hidden = isNativeApp();
+    // An app built without the phone's notifications shows none of it.
+    row.hidden = isNativeApp() && !nativePush();
     if (row.hidden) { note.hidden = true; return; }
     var can = pushHere();
     var on = can && notifyOn();
@@ -4342,7 +4396,7 @@
       var b = $("notifyToggle");
       if (b) b.disabled = false;
       if (want && on === false) {
-        PUSH.note = "Notifications are turned off for Dinner Decisions in this browser’s settings.";
+        PUSH.note = "Notifications are turned off for Dinner Decisions in this " + (isNativeApp() ? "phone" : "browser") + "’s settings.";
       } else if (want && on === null) {
         PUSH.note = "That did not work. Check your connection and try again.";
       }

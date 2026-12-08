@@ -6,7 +6,7 @@
 // side.
 
 import { test, expect } from "@playwright/test";
-import { phone, startFamily, joinWith, addMe, pick, seed, noErrors } from "./helpers.mjs";
+import { phone, startFamily, joinWith, addMe, pick, seed, addresses, sentTo, listValues, noErrors } from "./helpers.mjs";
 
 const IPHONE_UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148";
 
@@ -16,6 +16,8 @@ function fakeNative(o) {
     all.push([kind, arg === undefined ? null : arg]);
     localStorage.setItem("test.ln", JSON.stringify(all));
   };
+  const push = () => ({ permission: o.pushPermission || "granted", token: o.pushToken || "",
+    ...JSON.parse(localStorage.getItem("test.push") || "{}") });
   const fakes = {
     LocalNotifications: {
       requestPermissions: async () => { log("permission", o.permission); return { display: o.permission }; },
@@ -34,6 +36,19 @@ function fakeNative(o) {
       addListener: async (name, fn) => { window.fakeAppEvents = window.fakeAppEvents || {}; window.fakeAppEvents[name] = fn; return { remove() {} }; },
       getLaunchUrl: async () => (o.launchUrl ? { url: o.launchUrl } : undefined)
     },
+    // The phone's own Cloud Messaging ("Everyone has voted"). test.push in
+    // localStorage changes its answers mid-test, as a person changing the
+    // phone's settings would.
+    FirebaseMessaging: {
+      checkPermissions: async () => ({ receive: push().permission }),
+      requestPermissions: async () => { log("pushAsk"); return { receive: push().permission }; },
+      createChannel: async (x) => {
+        if (o.platform === "ios") throw new Error("Not available on iOS.");
+        log("pushChannel", x);
+      },
+      getToken: async () => { log("pushToken"); return { token: push().token }; },
+      deleteToken: async () => { log("pushDelete"); }
+    },
     AgeSignals: {
       requestAgeRange: async (x) => { log("ageAsk", x); return JSON.parse(localStorage.getItem("test.age") || '{"status":"NOT_SHARED"}'); },
       getRegulatoryRequirements: async () => { log("ageRules"); return { ageAssuranceRequired: !!o.ageRequired, regulatoryFeatures: [] }; }
@@ -47,6 +62,8 @@ function fakeNative(o) {
       }
     };
   }
+  // An app built before the notification switch reached the apps.
+  if (o.noPush) delete fakes.FirebaseMessaging;
   window.Capacitor = {
     isNativePlatform: () => true,
     getPlatform: () => o.platform || "android",
@@ -351,4 +368,160 @@ test("Easy Mode is on the website only: inside the app, a family that has it see
   await expect(app.locator("#whoName")).toHaveText("Ana");
   await expect(app.locator("#dialog")).toHaveCount(0);
   noErrors(app, web);
+});
+/* ---------------- "Notify me when everyone has voted", in the apps ---------------- */
+
+// The same switch as on the website (notify.spec.mjs), with the phone's own
+// Cloud Messaging handing out the address instead of the browser. No real
+// phone is reached: the stand-in above answers for the plugin, and the
+// emulator's server writes down what it would have sent.
+
+const APP_TOKEN = "dQw4_app-ADDRESS:APA91b" + "Y".repeat(130);
+const NOTIFY_ON = "This phone gets one notification a week, when the last person votes.";
+
+test("in the Android app, the switch in Manage keeps the phone's own address, and the last vote of the week reaches it", async ({ browser }) => {
+  const ana = await appPhone(browser, { pushToken: APP_TOKEN });
+  // The browser's way (its messaging script and its worker) is never used.
+  const webWay = [];
+  ana.on("request", (r) => { if (/firebase-messaging/.test(r.url())) webWay.push(r.url()); });
+  const { code } = await startFamily(ana, "The Riveras", "Ana");
+  await ana.click("#starterBtn");
+  await expect(ana.locator(".tile")).toHaveCount(16);
+  const hid = await ana.evaluate(() => localStorage.getItem("dinner.householdId"));
+
+  // The same row, words and button as on the website. Off until turned on,
+  // and the phone is asked nothing before then.
+  await ana.click("#tab-manage");
+  const toggle = ana.locator("#notifyToggle");
+  await expect(ana.locator("#notifyRow")).toBeVisible();
+  await expect(ana.locator("#notifyRow .row-name")).toHaveText("Notify me when everyone has voted");
+  await expect(toggle).toHaveText("Turn On");
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  await expect(ana.locator("#notifyNote")).toBeHidden();
+  expect(await calls(ana, "pushAsk")).toEqual([]);
+  expect(await calls(ana, "pushToken")).toEqual([]);
+  expect(await addresses(hid)).toHaveLength(0);
+
+  await toggle.click();
+  await expect(toggle).toHaveText("Turn Off");
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  await expect(ana.locator("#notifyNote")).toHaveText(NOTIFY_ON);
+  await expect.poll(async () => (await addresses(hid)).map((d) => d.fields.token.stringValue)).toEqual([APP_TOKEN]);
+  // Kept exactly as the website keeps it, so the rules and the server need
+  // not tell the two apart.
+  expect(Object.keys((await addresses(hid))[0].fields).sort()).toEqual(["allVoted", "token", "updatedAt"]);
+  expect(await calls(ana, "pushAsk")).toHaveLength(1);
+  // Android files the notification under its own channel, made first.
+  expect(await calls(ana, "pushChannel")).toEqual([{
+    id: "all-voted",
+    name: "Everyone has voted",
+    description: "One notification a week, when the last person in the family votes.",
+    importance: 3
+  }]);
+
+  // Still on after the app is opened again, and the address is put back
+  // without asking the person anything.
+  await ana.reload();
+  await ana.click("#tab-manage");
+  await expect(toggle).toHaveText("Turn Off");
+  await expect.poll(async () => (await calls(ana, "pushToken")).length).toBe(2);
+  expect(await calls(ana, "pushAsk")).toHaveLength(1);
+
+  // Ben, on the website, casts the last vote: one message, to Ana's phone.
+  await ana.click("#tab-pick");
+  await pick(ana, "Tacos");
+  const ben = await phone(browser);
+  await joinWith(ben, code);
+  await addMe(ben, "Ben");
+  await expect(ben.locator(".tile")).toHaveCount(16);
+  expect(await sentTo(hid)).toHaveLength(0);
+  await pick(ben, "Chili");
+  await expect.poll(async () => (await sentTo(hid)).length, { timeout: 20000 }).toBe(1);
+  const [sent] = await sentTo(hid);
+  expect(listValues(sent.fields.tokens)).toEqual([APP_TOKEN]);
+  expect(sent.fields.body.stringValue).toMatch(/^Everyone has voted\./);
+
+  // Turning it off forgets the address, in the family and on the phone.
+  await ana.click("#tab-manage");
+  await toggle.click();
+  await expect(toggle).toHaveText("Turn On");
+  await expect(ana.locator("#notifyNote")).toBeHidden();
+  await expect.poll(async () => (await addresses(hid)).length).toBe(0);
+  expect(await calls(ana, "pushDelete")).toHaveLength(1);
+
+  // Leaving the family takes the address with it.
+  await toggle.click();
+  await expect(toggle).toHaveText("Turn Off");
+  await expect.poll(async () => (await addresses(hid)).length).toBe(1);
+  await ana.click("#whoBtn");
+  await ana.click("#leaveFamily");
+  await ana.click("#leaveGo");
+  await expect(ana.locator("#welcomeStart")).toBeVisible();
+  await expect.poll(async () => (await addresses(hid)).length).toBe(0);
+  expect(await ana.evaluate(() => localStorage.getItem("dinner.notifyAllVoted"))).toBeNull();
+
+  expect(webWay).toEqual([]);
+  expect(await ana.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).length)).toBe(0);
+  noErrors(ana, ben);
+});
+
+test("in the iPhone app, the same switch works, and there is no channel to make", async ({ browser }) => {
+  const ana = await appPhone(browser, { platform: "ios", pushToken: APP_TOKEN });
+  await startFamily(ana, "The Riveras", "Ana");
+  const hid = await ana.evaluate(() => localStorage.getItem("dinner.householdId"));
+  await ana.click("#tab-manage");
+  // Not the website's line for Safari on an iPhone: the app needs no Home Screen step.
+  await expect(ana.locator("#notifyRow .row-name")).toHaveText("Notify me when everyone has voted");
+  await expect(ana.locator("#notifyNote")).toBeHidden();
+  await ana.click("#notifyToggle");
+  await expect(ana.locator("#notifyToggle")).toHaveText("Turn Off");
+  await expect(ana.locator("#notifyNote")).toHaveText(NOTIFY_ON);
+  await expect.poll(async () => (await addresses(hid)).map((d) => d.fields.token.stringValue)).toEqual([APP_TOKEN]);
+  expect(await calls(ana, "pushChannel")).toEqual([]);
+  noErrors(ana);
+});
+
+test("in the app, a phone that says no to notifications is told why and stays off", async ({ browser }) => {
+  const ana = await appPhone(browser, { pushPermission: "denied", pushToken: APP_TOKEN });
+  await startFamily(ana, "The Riveras", "Ana");
+  const hid = await ana.evaluate(() => localStorage.getItem("dinner.householdId"));
+  await ana.click("#tab-manage");
+  await ana.click("#notifyToggle");
+  await expect(ana.locator("#notifyNote")).toHaveText("Notifications are turned off for Dinner Decisions in this phone’s settings.");
+  await expect(ana.locator("#notifyToggle")).toHaveText("Turn On");
+  // No address is asked for on a phone that would show nothing.
+  expect(await calls(ana, "pushToken")).toEqual([]);
+  expect(await addresses(hid)).toHaveLength(0);
+  noErrors(ana);
+});
+
+test("in the app, a phone whose permission is taken away later is switched off, and its address leaves the family", async ({ browser }) => {
+  const ana = await appPhone(browser, { pushToken: APP_TOKEN });
+  await startFamily(ana, "The Riveras", "Ana");
+  const hid = await ana.evaluate(() => localStorage.getItem("dinner.householdId"));
+  await ana.click("#tab-manage");
+  await ana.click("#notifyToggle");
+  await expect(ana.locator("#notifyToggle")).toHaveText("Turn Off");
+  await expect.poll(async () => (await addresses(hid)).length).toBe(1);
+
+  // Notifications are turned off for the app in the phone's settings. A
+  // phone still hands out an address then, so the app asks about the
+  // permission itself the next time it opens.
+  await ana.evaluate(() => localStorage.setItem("test.push", JSON.stringify({ permission: "denied" })));
+  await ana.reload();
+  await expect.poll(async () => (await addresses(hid)).length).toBe(0);
+  await ana.click("#tab-manage");
+  await expect(ana.locator("#notifyToggle")).toHaveText("Turn On");
+  expect(await ana.evaluate(() => localStorage.getItem("dinner.notifyAllVoted"))).toBeNull();
+  noErrors(ana);
+});
+
+test("an app built without the phone's notifications shows no switch", async ({ browser }) => {
+  const old = await appPhone(browser, { noPush: true });
+  await startFamily(old, "The Olds", "Ola");
+  await old.click("#tab-manage");
+  await expect(old.locator("#manageCodeShow")).toBeVisible();
+  await expect(old.locator("#notifyRow")).toBeHidden();
+  await expect(old.locator("#notifyNote")).toBeHidden();
+  noErrors(old);
 });

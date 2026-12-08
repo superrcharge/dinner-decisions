@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "43719856083",
+    "project_id": "dinner-decisions-6af97",
+    "storage_bucket": "dinner-decisions-6af97.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:43719856083:android:7bea720f68723e64c3a926",
+        "android_client_info": {
+          "package_name": "app.dinnerdecisions"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "43719856083-qckg0colb77grjerj4n04h10r7quu6uu.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDq36s9y_OJSO8Ts49vF7WpbtKGyXDBKpA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "43719856083-qckg0colb77grjerj4n04h10r7quu6uu.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "43719856083-njpb9fndpjenn0rfbkbivdob9ng8l4hp.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "app.dinnerdecisions",
+                "app_store_id": "6843452272"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

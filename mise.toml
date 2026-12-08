@@ -56,7 +56,7 @@ description = "Bundle the website into the store apps (www/) and copy it into an
 run = "npm run app:build"
 
 [tasks.app-test]
-description = "Check the store apps' bundle is the website plus only Capacitor and local Firebase"
+description = "Check the store apps' bundle is the website plus only Capacitor and local Firebase, their invite links, and their notification settings"
 run = "npm run test:app"
 
 [tasks.android-debug]
