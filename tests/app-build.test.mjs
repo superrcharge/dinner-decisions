@@ -9,13 +9,16 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync, readdirSync } from "node:fs";
+import { served } from "../scripts/csp.mjs";
 
 execFileSync(process.execPath, ["scripts/build-app.mjs"], { stdio: "pipe" });
 const site = readFileSync("dist/index.html", "utf8");
 const app = readFileSync("www/index.html", "utf8");
 
+// Untouched apart from line endings: the build publishes plain ones whatever
+// the checkout has (scripts/csp.mjs, served).
 test("the website's index.html is the repo's, untouched", () => {
-  assert.equal(site, readFileSync("index.html", "utf8"));
+  assert.equal(site, served(readFileSync("index.html", "utf8")));
 });
 
 test("the app loads Firebase from inside itself, never from gstatic", () => {

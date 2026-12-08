@@ -10,6 +10,9 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
+        with:
+          # The whole history, so the release check can compare with main.
+          fetch-depth: 0
 
       - uses: actions/setup-node@v7
         with:
@@ -25,6 +28,20 @@ jobs:
       - run: npm ci
       - run: npm ci --prefix functions
       - run: npx playwright install --with-deps chromium
+
+      # A change families would notice is in CHANGELOG.md, and both store
+      # apps carry the same version (scripts/check-release.mjs).
+      - name: Release check
+        if: github.event_name == 'pull_request'
+        run: node scripts/check-release.mjs origin/${{ github.base_ref }}
+
+      # Known holes in what is shipped: the server's own packages fail at
+      # high, the tooling (CLI, test kit) at critical. Dependabot opens the
+      # fix PRs (.github/dependabot.yml).
+      - name: Dependency audit
+        run: |
+          npm audit --prefix functions --omit=dev --audit-level=high
+          npm audit --audit-level=critical
 
       - name: Server functions
         run: npm run test:functions

@@ -1,0 +1,35 @@
+version: 2
+
+# Weekly pull requests that keep packages current, on top of the security
+# fixes Dependabot opens as soon as an advisory lands. Each one runs the full
+# test suite before it can merge (main requires the "test" check).
+
+updates:
+  # The server functions: what runs on Google's servers.
+  - package-ecosystem: npm
+    directory: /functions
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      functions-minor:
+        update-types: [minor, patch]
+
+  # The page's build and test tooling, and the store apps' Capacitor kit.
+  # firebase-web-compat is pinned to the Firebase version the page loads
+  # (scripts/build-app.mjs checks they match), so it moves only with the page.
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    ignore:
+      - dependency-name: firebase-web-compat
+    groups:
+      tooling-minor:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
