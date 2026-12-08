@@ -157,7 +157,7 @@ This section is what the apps need for it and what is left.
 | The server's message | `functions/notify.js`, `pushMessage` | One message with a browser part, an Android part and an iPhone part; a tap opens the app |
 | Android | `google-services.json`, and in `AndroidManifest.xml` the pot icon, the app's green and the channel "Everyone has voted" | Builds on the PC. On the Android emulator on Dec 7, 2026, Turn On in the real app got a real address from Cloud Messaging and saved it, and Android listed the channel (`mise run android-test`) |
 | iPhone | `GoogleService-Info.plist` (listed in the Xcode project), the `aps-environment` entitlement, two methods in `AppDelegate.swift` | Written on the PC, where an iPhone app cannot be built; not built yet |
-| Versions | Android `versionCode 3`, `versionName "1.2"` (1.1 is uploaded; 1.2 adds the Dec 7 security fixes); iPhone `MARKETING_VERSION = 1.1`, build 1, not yet built, so it carries them too | Set for the next upload of each |
+| Versions | Android `versionCode 3`, `versionName "1.2"` ; iPhone `MARKETING_VERSION = 1.2`, build 1. Both apps keep the same version number; 1.2 adds the Dec 7 security fixes (Android 1.1 was uploaded, iPhone 1.1 never built) | Set for the next upload of each |
 
 The plugin's README asks for a Swift package "symlink" setting in `capacitor.config.json`.
 It is only needed for the same author's App Check plugin, which came in for Easy Mode (see "Easy Mode in the apps"), and is set for that plugin alone.
