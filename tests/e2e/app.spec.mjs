@@ -6,7 +6,7 @@
 // side.
 
 import { test, expect } from "@playwright/test";
-import { phone, startFamily, joinWith, addMe, pick, seed, addresses, sentTo, listValues, noErrors } from "./helpers.mjs";
+import { phone, startFamily, joinWith, addMe, pick, seed, stored, acct, betaConfig, noInternet, addresses, sentTo, listValues, noErrors } from "./helpers.mjs";
 
 const IPHONE_UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148";
 
@@ -49,6 +49,19 @@ function fakeNative(o) {
       getToken: async () => { log("pushToken"); return { token: push().token }; },
       deleteToken: async () => { log("pushDelete"); }
     },
+    // The phone vouching for the app to Firebase (App Attest on an iPhone,
+    // Play Integrity on Android), for Easy Mode's server.
+    FirebaseAppCheck: {
+      initialize: async (x) => { log("appCheckStart", x); },
+      getToken: async (x) => { log("appCheckToken", x); return { token: o.appCheckToken || "pass-from-the-phone", expireTimeMillis: Date.now() + 3600000 }; }
+    },
+    // The browser sheet a store's sign-in page opens in. Here it opens as a
+    // new tab, so the test can sign in on it.
+    Browser: {
+      open: async (x) => { log("browserOpen", x); window.open(x.url, "_blank"); },
+      close: async () => { log("browserClose"); },
+      addListener: async (name, fn) => { window.fakeBrowserEvents = window.fakeBrowserEvents || {}; window.fakeBrowserEvents[name] = fn; return { remove() {} }; }
+    },
     AgeSignals: {
       requestAgeRange: async (x) => { log("ageAsk", x); return JSON.parse(localStorage.getItem("test.age") || '{"status":"NOT_SHARED"}'); },
       getRegulatoryRequirements: async () => { log("ageRules"); return { ageAssuranceRequired: !!o.ageRequired, regulatoryFeatures: [] }; }
@@ -64,6 +77,8 @@ function fakeNative(o) {
   }
   // An app built before the notification switch reached the apps.
   if (o.noPush) delete fakes.FirebaseMessaging;
+  // An app built before Easy Mode reached the apps (version 1.0).
+  if (o.noEasyMode) { delete fakes.FirebaseAppCheck; delete fakes.Browser; }
   window.Capacitor = {
     isNativePlatform: () => true,
     getPlatform: () => o.platform || "android",
@@ -312,8 +327,126 @@ test("in the iPhone app, Apple is asked for an age range only where the law requ
   noErrors(free, gated);
 });
 
-test("Easy Mode is on the website only: inside the app, a family that has it sees no trace of it", async ({ browser }) => {
-  const app = await appPhone(browser);
+/* ---------------- Easy Mode, in the apps ---------------- */
+
+// The app's own family with Chili and Tacos planned and their ingredients
+// listed, as plannedFamily (helpers.mjs) makes on the website.
+async function appPlannedFamily(browser, opts = {}) {
+  const ana = await appPhone(browser, opts);
+  await noInternet(ana);
+  const { code } = await startFamily(ana, "The Riveras", "Ana");
+  await ana.click("#starterBtn");
+  await expect(ana.locator(".tile")).toHaveCount(16);
+  for (const n of ["Chili", "Tacos"]) await pick(ana, n);
+  await ana.click("#tab-shop");
+  await ana.click('[data-plan="chili"]');
+  await ana.click('[data-plan="tacos"]');
+  await ana.click("#tab-manage");
+  for (const [id, list] of Object.entries({ chili: ["Ground beef", "Onion"], tacos: ["Tortillas"] })) {
+    await ana.click(`[data-addingr="${id}"]`);
+    for (const g of list) {
+      await ana.fill(`#ingInput-${id}`, g);
+      await ana.click(`[data-addingrgo="${id}"]`);
+    }
+  }
+  const hid = await ana.evaluate(() => localStorage.getItem("dinner.householdId"));
+  return { ana, hid, code };
+}
+
+// Every request the page makes to the Easy Mode server, with the App Check
+// pass it carried.
+function serverCalls(page) {
+  const seen = [];
+  page.on("request", (r) => {
+    const m = r.url().match(/:5001\/[^/]+\/us-central1\/(\w+)/);
+    if (m && r.method() === "POST") seen.push({ name: m[1], pass: r.headers()["x-firebase-appcheck"] || "" });
+  });
+  return seen;
+}
+
+test("in the Android app, Easy Mode works as on the website, and every server call carries the phone's App Check pass", async ({ browser }) => {
+  await betaConfig({ cap: 10, hids: [] });
+  const { ana, hid } = await appPlannedFamily(browser, { appCheckToken: "pass-from-play-integrity" });
+  const sent = serverCalls(ana);
+  // The phone was asked to start App Check once, keeping its pass fresh.
+  expect(await calls(ana, "appCheckStart")).toEqual([{ isTokenAutoRefreshEnabled: true }]);
+
+  // Manage offers the beta, as on the website.
+  await expect(ana.locator("#plusHead")).toBeVisible();
+  await expect(ana.locator("#plusJoin")).toHaveText("Try Easy Mode");
+  await ana.click("#plusJoin");
+  await expect(ana.locator("#plusBox .row-name").first()).toHaveText(/Easy Mode\s*on/);
+  expect((await stored(`households/${hid}/billing/plan`)).fields.status.stringValue).toBe("beta");
+
+  // A Walmart by ZIP code, and the list matched to its products.
+  await ana.click("#tab-shop");
+  await ana.click("#storeBuy");
+  await expect(ana.locator("#dialog .dialog-title")).toHaveText("Store Accounts");
+  await acct(ana, "walmart").locator("[data-acctconnect]").click();
+  await ana.fill("#storeZip", "28303");
+  await ana.press("#storeZip", "Enter");
+  await ana.locator(".store-pick", { hasText: "Walmart" }).first().click();
+  await expect(acct(ana, "walmart").locator(".acct-on")).toHaveText("Connected");
+  await ana.click("#dlgCancel");
+  await ana.click("#storeBuy");
+  await expect(ana.locator("#dialog .dialog-title")).toHaveText("Send to Walmart");
+  await expect(ana.locator(".store-for")).toHaveText(["For Ground beef", "For Onion", "For Tortillas"]);
+  const cart = new URL(await ana.locator("#storeCart").getAttribute("href"));
+  expect(cart.origin + cart.pathname).toBe("https://www.walmart.com/sc/cart/addToCart");
+  expect(cart.searchParams.get("items").split(",")).toHaveLength(3);
+  // A real link out: the phone hands it to Walmart's app or the browser.
+  await expect(ana.locator("#storeCart")).toHaveAttribute("target", "_blank");
+
+  // Each server call carried the phone's pass, which is what lets the live
+  // server, which takes nothing without one, answer the app.
+  expect(sent.map((c) => c.name)).toEqual(expect.arrayContaining(["joinPlusBeta", "storeAccounts", "storeFind", "storeMatch"]));
+  for (const c of sent) expect(c.pass, c.name).toBe("pass-from-play-integrity");
+  noErrors(ana);
+});
+
+test("in the iPhone app, a store's sign-in opens in a sheet over the app, which closes once the account is connected", async ({ browser }) => {
+  await betaConfig({ cap: 10, hids: [] });
+  await fetch("http://127.0.0.1:5198/_calls", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ reset: true }) });
+  const { ana, hid } = await appPlannedFamily(browser, { platform: "ios" });
+  await ana.click("#plusJoin");
+  await expect(ana.locator("#plusLeave")).toBeVisible();
+  await ana.click("#whoBtn");
+  await ana.click("#whoMenu [data-accounts]");
+  await acct(ana, "hart").locator("[data-acctconnect]").click();
+  await ana.fill("#storeZip", "28303");
+  await ana.click("#storeFind");
+  await ana.locator(".store-pick", { hasText: "Harris Teeter - Highland Centre" }).click();
+  await ana.click("#storeSignIn");
+  await expect(ana.locator("#storeSignInGo")).toHaveText("Continue to Harris Teeter");
+
+  // The tap opens the store's page through the phone's browser sheet, once,
+  // and the app itself stays where it is.
+  const [sheet] = await Promise.all([ana.context().waitForEvent("page"), ana.click("#storeSignInGo")]);
+  const opened = await calls(ana, "browserOpen");
+  expect(opened).toHaveLength(1);
+  expect(new URL(opened[0].url).pathname).toBe("/v1/connect/oauth2/authorize");
+  expect(ana.context().pages()).toHaveLength(2);
+  expect(ana.url()).toMatch(/\/index\.html\?emu=1$/);
+
+  // Signed in: the last page says to close the sheet, with no link that
+  // would open the website inside it.
+  await expect(sheet.locator("h1")).toHaveText("Pretend store sign-in");
+  await sheet.click("#allow");
+  await sheet.waitForURL(/storeCallback/);
+  await expect(sheet.locator("h1")).toHaveText("Your store account is connected");
+  await expect(sheet.locator("p")).toHaveText("Your list can go straight to this store's cart from now on. Close this page to go back to Dinner Decisions.");
+  await expect(sheet.locator("a")).toHaveCount(0);
+
+  // The app has moved on by itself and closed the sheet.
+  await expect(acct(ana, "hart").locator(".acct-on")).toHaveText("Connected");
+  await expect.poll(async () => (await calls(ana, "browserClose")).length).toBe(1);
+  expect(await stored(`households/${hid}/links/hart`)).not.toBeNull();
+  await sheet.close();
+  noErrors(ana);
+});
+
+test("an app built before Easy Mode reached the apps shows no trace of it, even in a family that has it", async ({ browser }) => {
+  const app = await appPhone(browser, { noEasyMode: true });
   const { code } = await startFamily(app, "The Riveras", "Ana");
   await app.click("#starterBtn");
   await expect(app.locator(".tile")).toHaveCount(16);
@@ -346,9 +479,9 @@ test("Easy Mode is on the website only: inside the app, a family that has it see
   await web.click("#whoBtn");
   await expect(web.locator("#whoMenu [data-accounts]")).toHaveText("Connect Store Accounts");
 
-  // The app, opened afresh with the same family: its server functions need a
-  // pass the store apps cannot get yet, so none of it shows. Print, Share and
-  // the rest of Manage are as they were.
+  // The old app, opened afresh with the same family: it cannot get the pass
+  // the server asks for, so none of it shows. Print, Share and the rest of
+  // Manage are as they were.
   await app.reload();
   await expect(app.locator("#whoName")).toHaveText("Ana");
   await app.click("#tab-manage");
@@ -362,13 +495,9 @@ test("Easy Mode is on the website only: inside the app, a family that has it see
   await app.click("#whoBtn");
   await expect(app.locator("#whoMenu")).toContainText("Delete My Data");
   await expect(app.locator("#whoMenu [data-accounts]")).toHaveCount(0);
-  // Nor does the link back from a store's sign-in page open anything here.
-  await app.goto("/index.html?emu=1#accounts");
-  await app.reload();
-  await expect(app.locator("#whoName")).toHaveText("Ana");
-  await expect(app.locator("#dialog")).toHaveCount(0);
   noErrors(app, web);
 });
+
 /* ---------------- "Notify me when everyone has voted", in the apps ---------------- */
 
 // The same switch as on the website (notify.spec.mjs), with the phone's own

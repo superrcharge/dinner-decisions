@@ -11,3 +11,7 @@ capacitor-cordova-ios-plugins
 # Generated Config files
 App/App/capacitor.config.json
 App/App/config.xml
+
+# Made by cap sync for plugins with the SwiftPM "symlink" option
+# (capacitor.config.json); each points into this machine's node_modules.
+App/CapApp-SPM/symlinks

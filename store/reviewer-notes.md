@@ -46,6 +46,7 @@ What answers it:
 |---|---|
 | Web app bundled in the app, works offline | Done |
 | Vote reminders as local notifications | Done |
+| Easy Mode in the app: the week's list matched to Walmart products and opened in a Walmart cart, free during the beta (version 1.1) | Built; not yet run on a real phone (see README.md here, "Easy Mode in the apps") |
 | "Notify me when everyone has voted": a push notification when the family's last vote of the week lands (version 1.1) | Built; not yet run on a real phone (see README.md here, "Everyone-has-voted notification in the apps") |
 | In-app account deletion | Done |
 | Native icon, splash, notification icon | Done |

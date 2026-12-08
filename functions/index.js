@@ -564,12 +564,15 @@ export const storeSignIn = onCall({ ...CALL, secrets: KROGER_SECRETS }, async (r
   stale.forEach((s) => { if (!(Number(s.get("expiresAt")) > Date.now())) b.delete(s.ref); });
   const state = crypto.randomBytes(24).toString("base64url");
   const { verifier, challenge } = pkce();
-  b.set(db.doc(`storeSignin/${state}`), { hid, chain: store.chain, uid: req.auth.uid, verifier, expiresAt: Date.now() + SIGN_IN_MINUTES * 60000 });
+  // From a store app the store's page opens in a sheet over the app, so the
+  // last page says to close it rather than linking back (storeCallback).
+  const inApp = req.data && req.data.app === true;
+  b.set(db.doc(`storeSignin/${state}`), { hid, chain: store.chain, uid: req.auth.uid, verifier, inApp, expiresAt: Date.now() + SIGN_IN_MINUTES * 60000 });
   await b.commit();
   return { url: kroger().authorizeUrl({ redirectUri: KROGER_REDIRECT.value(), state, challenge }) };
 });
 
-function page(res, status, title, text) {
+function page(res, status, title, text, inApp = false) {
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   // Back in the app, #accounts opens Store Accounts, where the sign-in shows.
   const back = APP_URL.value() + "#accounts";
@@ -586,7 +589,9 @@ function page(res, status, title, text) {
     "main{max-width:26rem;margin:0 auto;padding:4rem 1.25rem}h1{font-size:1.375rem;line-height:1.25;margin:0 0 .5rem}p{margin:0 0 1.5rem;color:#55604F}" +
     "a{display:inline-block;background:#176B4B;color:#fff;font-weight:600;text-decoration:none;border-radius:999px;padding:.7rem 1.4rem}" +
     "@media (prefers-color-scheme:dark){body{background:#141A13;color:#E8EDE4}p{color:#AEB8A7}a{background:#57C28E;color:#0F1A12}}" +
-    "</style></head><body><main><h1>" + esc(title) + "</h1><p>" + esc(text) + '</p><a href="' + esc(back) + '">Back to Dinner Decisions</a></main></body></html>'
+    "</style></head><body><main><h1>" + esc(title) + "</h1><p>" + esc(text) + "</p>" +
+    // In a store app's sheet a link would open the website inside the sheet.
+    (inApp ? "" : '<a href="' + esc(back) + '">Back to Dinner Decisions</a>') + "</main></body></html>"
   );
 }
 
@@ -612,27 +617,33 @@ export const storeCallback = onRequest({ secrets: KROGER_SECRETS, invoker: "publ
   if (!pending || !(Number(pending.expiresAt) > Date.now())) {
     return page(res, 400, "That sign-in link has expired", again);
   }
+  // Known from here on: whether the sign-in was opened from a store app.
+  const inApp = pending.inApp === true;
+  const done = (status, title, text) => page(res, status, title, text, inApp);
+  const tryAgain = inApp ? "Close this page and try again in Dinner Decisions." : again;
   const code = String(req.query.code || "");
   if (req.query.error || !code || code.length > 2000) {
-    return page(res, 200, "Sign-in was not finished", "Nothing was connected. " + again);
+    return done(200, "Sign-in was not finished", "Nothing was connected. " + tryAgain);
   }
   const hid = String(pending.hid);
   const chain = String(pending.chain || "");
   const still = await db.doc(`households/${hid}/members/${pending.uid}`).get();
-  if (!/^[a-z0-9]{1,20}$/.test(chain) || !still.exists || !(await hasPlus(hid))) return page(res, 400, "Sign-in was not finished", again);
+  if (!/^[a-z0-9]{1,20}$/.test(chain) || !still.exists || !(await hasPlus(hid))) return done(400, "Sign-in was not finished", tryAgain);
 
   let tokens;
   try {
     tokens = await kroger().exchange({ code, verifier: String(pending.verifier), redirectUri: KROGER_REDIRECT.value() });
   } catch (e) {
     logger.warn("kroger sign-in exchange failed", { status: e.status, code: e.code });
-    return page(res, 502, "Sign-in was not finished", "The store did not confirm the sign-in. " + again);
+    return done(502, "Sign-in was not finished", "The store did not confirm the sign-in. " + tryAgain);
   }
   const b = db.batch();
   b.set(tokenRef(hid, chain), { box: seal(tokens, KROGER_TOKEN_KEY.value(), `${hid}/${chain}`), rev: 1, linkedAt: new Date().toISOString(), linkedBy: String(pending.uid) });
   b.set(linkRef(hid, chain), { linked: true, since: new Date().toISOString() });
   await b.commit();
-  return page(res, 200, "Your store account is connected", "Go back to Dinner Decisions. Your list can go straight to this store's cart from now on.");
+  return done(200, "Your store account is connected", inApp
+    ? "Your list can go straight to this store's cart from now on. Close this page to go back to Dinner Decisions."
+    : "Go back to Dinner Decisions. Your list can go straight to this store's cart from now on.");
 });
 
 // The shopper's access token for one store account, refreshed when it has

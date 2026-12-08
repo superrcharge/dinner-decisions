@@ -38,6 +38,7 @@ Notes for the reviewer field, if Play asks:
 - No analytics, crash reporting or advertising SDKs are in the app.
 - Vote reminders are local notifications scheduled on the phone; nothing about them is sent anywhere.
 - The "everyone has voted" notification (version 1.1) is sent through Firebase Cloud Messaging to a phone that turned it on. Its address falls under "Device or other IDs", which is already declared, so the form's answers do not change with version 1.1. The type stays "Required" because the anonymous id is; Play asks once per type, not per item.
+- Version 1.1 also has App Check for Easy Mode: the app asks Google Play Integrity for an integrity token and Firebase checks it, to keep the server from abuse (Firebase's Play data disclosure lists it as collected when Play Integrity is the provider). It falls under "Device or other IDs", already declared for Fraud prevention, security, and compliance, so the answers do not change.
 - Version 1.1 adds two permissions, both granted without asking: `ACCESS_NETWORK_STATE` and `com.google.android.c2dm.permission.RECEIVE`, which Cloud Messaging needs to receive a message. Neither needs a declaration in Play Console. (Read from the built apps with `aapt2 dump permissions` on Dec 7, 2026.)
 - The Play Age Signals answer is used only on the phone and is never stored or sent, so it is not "collected" in Google's terms.
 - Android's own backup may copy the app's local storage to the user's Google account; that is the user's backup, not data we collect.
