@@ -37,10 +37,11 @@
     "firebase-web-compat": "npm:firebase@10.14.1"
   },
   "overrides": {
-    "firebase-web-compat": {
-      "undici": "^6.29.2",
-      "@grpc/grpc-js": "^1.14.7"
-    },
+    "@firebase/auth": { "undici": "^6.29.2" },
+    "@firebase/auth-compat": { "undici": "^6.29.2" },
+    "@firebase/firestore": { "undici": "^6.29.2", "@grpc/grpc-js": "^1.14.7" },
+    "@firebase/functions": { "undici": "^6.29.2" },
+    "@firebase/storage": { "undici": "^6.29.2" },
     "gaxios@6": {
       "uuid": "^11.1.1"
     }
