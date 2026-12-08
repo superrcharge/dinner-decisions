@@ -243,9 +243,9 @@ Nothing here changes the website, which keeps reCAPTCHA.
 
 | # | What | Where | Why |
 |---|---|---|---|
-| 1 | Link the Google Cloud project `dinner-decisions-6af97` to the app | Play Console, the app, Test and release, App integrity, Play Integrity API, Link a Cloud project | Play Integrity answers only for an app whose Cloud project is linked |
-| 2 | Register the Android app with **Play Integrity**: paste the **App signing key certificate** SHA-256 (Play Console, App integrity, App signing) | Firebase console, App Check, Apps, Dinner Decisions (Android) | Firebase checks the pass against the key Google signs the app with |
-| 3 | Register the iPhone app with **App Attest** (Team ID `WS7948G939` is already on the app) | Firebase console, App Check, Apps, Dinner Decisions (iPhone) | The same for Apple |
+| 1 | Link the Google Cloud project `dinner-decisions-6af97` to the app. The dialog says linking agrees to Google's Terms of Service, so it was left for Mike (Dec 7, 2026) | Play Console (the mcharge10 account, `/u/3/`), the app, Protected with Play, Play Integrity API settings, Link Cloud project | Play Integrity answers only for an app whose Cloud project is linked |
+| 2 | Register the Android app with **Play Integrity**: the **App signing key certificate** SHA-256 is `0C:AB:84:...:95:94` (the first one in `app-links.json`), then tick the box agreeing to the Google APIs and Play Integrity API Terms of Service and Save. Claude typed the fingerprint on Dec 7, 2026 and left the box and Save for Mike | Firebase console (account `/u/0/`), App Check, Apps, Dinner Decisions (Android) | Firebase checks the pass against the key Google signs the app with |
+| 3 | Done Dec 7, 2026: the iPhone app is registered with **App Attest**, Team ID `WS7948G939`, passes good for 1 hour | Firebase console, App Check, Apps, Dinner Decisions (iPhone) | The same for Apple |
 | 4 | When locking the two app keys (the notification's step 3), keep **Firebase App Check API** on each key's list | Google Cloud, APIs & Services, Credentials | Without it the phone cannot swap its proof for a pass |
 | 5 | The App ID gets the App Attest capability by itself on the first build (automatic signing), as it did for the others | The MacBook | Nothing to click, unless Xcode stops and asks |
 
