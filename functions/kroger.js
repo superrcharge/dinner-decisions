@@ -223,6 +223,13 @@ export function cartBody(upcs) {
 
 /* ---------------- the client ---------------- */
 
+// How many calls Kroger counts for each lookup, which is what the server
+// counts against Kroger's daily allowance (index.js, spend). A store search
+// and a store's details each also ask for the list of chains, and Kroger
+// counts that against the same store allowance. A test holds these to what
+// the client really sends.
+export const KROGER_CALLS = { chains: 1, stores: 2, store: 2 };
+
 export function krogerClient({ base = DEFAULT_BASE, clientId, clientSecret, fetchImpl = fetch, now = Date.now }) {
   const root = base.replace(/\/+$/, "");
   const basic = "Basic " + Buffer.from(`${clientId}:${clientSecret}`).toString("base64");

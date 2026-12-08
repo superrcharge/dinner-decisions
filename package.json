@@ -11,7 +11,7 @@
     "test:live": "firebase projects:list && playwright test --config playwright.live.config.mjs",
     "test:functions": "npm --prefix functions test",
     "functions:deploy": "firebase deploy --only functions",
-    "test:app": "node --test --test-concurrency=1 tests/app-build.test.mjs tests/app-links.test.mjs tests/app-notify.test.mjs tests/app-easy-mode.test.mjs",
+    "test:app": "node --test --test-concurrency=1 tests/app-build.test.mjs tests/app-links.test.mjs tests/app-notify.test.mjs tests/app-easy-mode.test.mjs tests/site-headers.test.mjs",
     "app:build": "node scripts/build-app.mjs && cap sync"
   },
   "devDependencies": {
@@ -33,7 +33,7 @@
     "@firebase/rules-unit-testing": "^5.0.2",
     "@playwright/test": "^1.49.0",
     "firebase": "^12.19.0",
-    "firebase-tools": "^14.0.0",
+    "firebase-tools": "^15.38.1",
     "firebase-web-compat": "npm:firebase@10.14.1"
   }
 }

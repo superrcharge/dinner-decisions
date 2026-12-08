@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import {
+  KROGER_CALLS,
   krogerClient, parseChains, parseStores, parseStoreDetails, parseProducts, productImage, safeImage,
   searchTerm, cartUrl, cartBody, pkce, authorizeUrl, KrogerError, CART_SCOPE, CHAINS_OFFERED, chainSlug, isGroceryStore
 } from "../kroger.js";
@@ -292,6 +293,30 @@ test("a Kroger error carries its status and Kroger's own code", async () => {
   const odd = pretend({ "/v1/connect/oauth2/token": () => new Response(JSON.stringify({ access_token: "a", expires_in: 1800 }), { status: 200 }) });
   const c2 = krogerClient({ base: "https://example.test", clientId: "app", clientSecret: "shh", fetchImpl: odd.fetchImpl });
   await assert.rejects(c2.exchange({ code: "c", verifier: "v", redirectUri: "r" }), (e) => e.code === "no-refresh-token");
+});
+
+test("each lookup is counted as the number of calls Kroger counts", async () => {
+  const k = pretend();
+  const c = krogerClient({ base: "https://example.test", clientId: "app", clientSecret: "shh", fetchImpl: k.fetchImpl });
+  const storeCalls = () => k.calls.filter((x) => x.path === "/v1/chains" || x.path.startsWith("/v1/locations")).length;
+  for (const [name, run] of [["chains", () => c.chains()], ["stores", () => c.stores("28306")], ["store", () => c.store("09700025")]]) {
+    const before = storeCalls();
+    await run();
+    assert.equal(storeCalls() - before, KROGER_CALLS[name], name);
+  }
+});
+
+test("a token box with a shortened seal does not open", () => {
+  const key = crypto.randomBytes(32).toString("base64");
+  const box = seal({ refresh: "r-1" }, key, "famA");
+  const parts = box.split(".");
+  // GCM accepts tags as short as 4 bytes unless told otherwise, which makes
+  // a forged box far easier to guess.
+  for (const n of [4, 8, 12, 15]) {
+    const short = [...parts];
+    short[2] = Buffer.from(parts[2], "base64url").subarray(0, n).toString("base64url");
+    assert.throws(() => open(short.join("."), key, "famA"));
+  }
 });
 
 test("the token box opens only with its key, for its own family, and unaltered", () => {

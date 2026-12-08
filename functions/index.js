@@ -38,10 +38,11 @@ import { onCall, onRequest, HttpsError } from "firebase-functions/v2/https";
 import { onDocumentDeleted, onDocumentWritten } from "firebase-functions/v2/firestore";
 import { setGlobalOptions, logger } from "firebase-functions/v2";
 import { defineSecret, defineString } from "firebase-functions/params";
-import { walmartClient, itemKey, DEFAULT_BASE as WALMART_DEFAULT_BASE } from "./walmart.js";
-import { krogerClient, searchTerm, cartUrl, pkce, KrogerError, KROGER_FAMILY, DEFAULT_BASE as KROGER_DEFAULT_BASE } from "./kroger.js";
+import { walmartClient, DEFAULT_BASE as WALMART_DEFAULT_BASE } from "./walmart.js";
+import { krogerClient, KROGER_CALLS, searchTerm, cartUrl, pkce, KrogerError, KROGER_FAMILY, DEFAULT_BASE as KROGER_DEFAULT_BASE } from "./kroger.js";
 import { seal, open } from "./tokenbox.js";
-import { everyoneVoted, currentWeek, tokenOk, allVotedMessage, pushMessage, deadToken } from "./notify.js";
+import { everyoneVoted, currentWeek, newWeek, tokenOk, allVotedMessage, pushMessage, deadToken, MAX_PEOPLE } from "./notify.js";
+import { shoppingList, productList, ListError } from "./lists.js";
 
 initializeApp();
 const db = getFirestore();
@@ -78,20 +79,21 @@ const STORE_SECRETS = [WALMART_CONSUMER_ID, WALMART_PRIVATE_KEY, KROGER_CLIENT_I
 const KROGER_SECRETS = [KROGER_CLIENT_ID, KROGER_CLIENT_SECRET, KROGER_TOKEN_KEY];
 
 const BETA_CAP = 10;            // families, unless config/plusBeta says otherwise
-const MAX_ITEMS = 60;
 const PLUS = ["beta", "active"];
 
 // Calls one family may make in a day.
 const FAMILY_DAILY = {
   walmart: 300,        // Walmart lookups
   krogerProducts: 300, // product searches
-  krogerStores: 120,   // ZIP lookups, and a store's details each time it is shown, matched at or sent to
+  krogerStores: 240,   // Kroger store calls (two per lookup): ZIP lookups, and a store's details each time it is shown, matched at or sent to
   krogerCart: 20,      // lists sent to a cart
   krogerSignIn: 15     // sign-ins started
 };
 // Kroger allows the whole app 10,000 product calls, 1,600 store calls and
 // 5,000 cart calls a day. The app stops a little short of each, with a plain
-// "try again tomorrow", rather than run into Kroger's refusal.
+// "try again tomorrow", rather than run into Kroger's refusal. What is
+// counted is Kroger's own calls (kroger.js, KROGER_CALLS): a store lookup is
+// two, because it also asks for the list of chains.
 const KROGER_DAILY = { products: 9000, locations: 1400, cart: 4500 };
 const SIGN_IN_MINUTES = 10;
 
@@ -242,8 +244,9 @@ export const familyDeleted = onDocumentDeleted("households/{hid}", async (event)
 // voted. It keeps its notification address in notify/<its own id>, which
 // only it can read. Every vote lands here; when one completes the week,
 // those phones are told, once per family per week (private/notify holds the
-// week already announced, so two last votes at the same moment send one
-// message, and a vote taken back and put back sends none).
+// newest week already announced, so two last votes at the same moment send
+// one message, a vote taken back and put back sends none, and switching
+// votes between two weeks sends none either).
 //
 // It is free for every family, not part of Easy Mode. A family with nobody
 // asking costs one small read per vote and stops there.
@@ -258,16 +261,18 @@ export const votesChanged = onDocumentWritten("households/{hid}/votes/{id}", asy
   const wanted = await house.collection("notify").where("allVoted", "==", true).limit(50).get();
   if (wanted.empty) return;
 
+  // One more than any family has, so a family stuffed with names is seen to
+  // be one and not counted (notify.js, everyoneVoted).
   const [people, votes] = await Promise.all([
-    house.collection("people").get(),
-    house.collection("votes").where("weekId", "==", weekId).get()
+    house.collection("people").limit(MAX_PEOPLE + 1).get(),
+    house.collection("votes").where("weekId", "==", weekId).limit(4 * MAX_PEOPLE).get()
   ]);
   if (!everyoneVoted(people.docs.map((d) => ({ id: d.id })), votes.docs.map((d) => d.data()))) return;
 
   const mark = house.collection("private").doc("notify");
   const first = await db.runTransaction(async (tx) => {
     const m = await tx.get(mark);
-    if (m.exists && m.get("allVotedWeek") === weekId) return false;
+    if (m.exists && !newWeek(m.get("allVotedWeek"), weekId)) return false;
     tx.set(mark, { allVotedWeek: weekId, at: new Date().toISOString() });
     return true;
   });
@@ -336,7 +341,7 @@ export const storeFind = onCall({ ...CALL, secrets: STORE_SECRETS }, async (req)
 
   const find = {
     async kroger() {
-      await spend(hid, "krogerStores", 1, "locations");
+      await spend(hid, "krogerStores", KROGER_CALLS.stores, "locations");
       return (await kroger().stores(zip, only)).map((s) => ({ provider: "kroger", chain: s.chain, chainName: s.chainName, id: s.id, name: s.name, address: s.address }));
     },
     async walmart() {
@@ -377,8 +382,7 @@ export const storeAccounts = onCall({ ...CALL, secrets: STORE_SECRETS }, async (
   const accounts = [];
   const notes = [];
   if (on.includes("kroger")) {
-    const picked = Object.keys(mine).filter((c) => mine[c].provider === "kroger");
-    await spend(hid, "krogerStores", 1 + picked.length, "locations");
+    await spend(hid, "krogerStores", KROGER_CALLS.chains, "locations");
     // Kroger not answering must not take the other stores down with it:
     // its chains are left out, with a line saying so.
     let chains = new Map();
@@ -388,6 +392,10 @@ export const storeAccounts = onCall({ ...CALL, secrets: STORE_SECRETS }, async (
       unavailable(e, "kroger");
       notes.push(KROGER_FAMILY + " are not answering right now. Try again later.");
     }
+    // Only a store picked at a chain on offer is looked up, so only those are
+    // counted: any number of other records under stores/ costs nothing.
+    const picked = [...chains.values()].filter((c) => mine[c.slug] && mine[c.slug].provider === "kroger");
+    await spend(hid, "krogerStores", KROGER_CALLS.store * picked.length, "locations");
     for (const c of chains.values()) {
       let store = null;
       if (mine[c.slug] && mine[c.slug].provider === "kroger") {
@@ -412,20 +420,14 @@ export const storeAccounts = onCall({ ...CALL, secrets: STORE_SECRETS }, async (
   return { accounts, note: notes.join(" ") };
 });
 
-function listItems(req) {
-  const raw = Array.isArray(req.data && req.data.items) ? req.data.items : [];
-  const seen = new Set();
-  const items = [];
-  for (const v of raw) {
-    const name = String(v || "").replace(/\s+/g, " ").trim().slice(0, 120);
-    const key = itemKey(name);
-    if (!name || seen.has(key)) continue;
-    seen.add(key);
-    items.push({ name, key });
+// The list a phone sent, checked (lists.js), or refused in plain words.
+function sentList(check, req) {
+  try {
+    return check(req.data && req.data.items);
+  } catch (e) {
+    if (e instanceof ListError) throw new HttpsError("invalid-argument", e.message);
+    throw e;
   }
-  if (!items.length) throw new HttpsError("invalid-argument", "The list is empty.");
-  if (items.length > MAX_ITEMS) throw new HttpsError("invalid-argument", `Up to ${MAX_ITEMS} items at a time.`);
-  return items;
 }
 
 // A few at a time: quick for a long list, gentle on the store.
@@ -457,7 +459,7 @@ async function searchAll(items, search, who) {
 export const storeMatch = onCall({ ...CALL, secrets: STORE_SECRETS, timeoutSeconds: 120 }, async (req) => {
   const hid = await member(req);
   await plus(hid);
-  const items = listItems(req);
+  const items = sentList(shoppingList, req);
   const store = await saved(hid, chainOf(req));
   const refresh = !!(req.data && req.data.refresh);
   return store.provider === "walmart" ? walmartMatch(hid, store, items, refresh) : krogerMatch(hid, store, items);
@@ -491,7 +493,7 @@ async function walmartMatch(hid, store, items, refresh) {
 // to it. One whose chain is not offered, or is not the chain it is filed
 // under, is refused.
 async function krogerStore(hid, store) {
-  await spend(hid, "krogerStores", 1, "locations");
+  await spend(hid, "krogerStores", KROGER_CALLS.store, "locations");
   let at;
   try {
     at = await kroger().store(store.id);
@@ -641,9 +643,15 @@ export const storeCallback = onRequest({ secrets: KROGER_SECRETS, invoker: "publ
   b.set(tokenRef(hid, chain), { box: seal(tokens, KROGER_TOKEN_KEY.value(), `${hid}/${chain}`), rev: 1, linkedAt: new Date().toISOString(), linkedBy: String(pending.uid) });
   b.set(linkRef(hid, chain), { linked: true, since: new Date().toISOString() });
   await b.commit();
-  return done(200, "Your store account is connected", inApp
+  // Which family it went to, in so many words: a sign-in link sent by someone
+  // else would connect this shopper's cart to their family, and this is
+  // where the shopper would see it. (page() escapes it.)
+  const house = await db.doc(`households/${hid}`).get();
+  const name = String((house.exists && house.get("name")) || "").replace(/\s+/g, " ").trim().slice(0, 40) || "your family";
+  const to = `This store account is now connected to ${name} in Dinner Decisions. `;
+  return done(200, "Your store account is connected", to + (inApp
     ? "Your list can go straight to this store's cart from now on. Close this page to go back to Dinner Decisions."
-    : "Go back to Dinner Decisions. Your list can go straight to this store's cart from now on.");
+    : "Go back to Dinner Decisions. Your list can go straight to this store's cart from now on."));
 });
 
 // The shopper's access token for one store account, refreshed when it has
@@ -705,11 +713,7 @@ async function shopperToken(hid, chain, fresh) {
 // tapped the button.
 export const storeSend = onCall({ ...CALL, secrets: KROGER_SECRETS }, async (req) => {
   const { hid, store } = await accountStore(req);
-  const raw = Array.isArray(req.data && req.data.items) ? req.data.items : [];
-  const upcs = [...new Set(raw.map((v) => String(v || "")))];
-  if (!upcs.length) throw new HttpsError("invalid-argument", "Nothing to add.");
-  if (upcs.length > MAX_ITEMS) throw new HttpsError("invalid-argument", `Up to ${MAX_ITEMS} items at a time.`);
-  if (!upcs.every((u) => /^\d{13}$/.test(u))) throw new HttpsError("invalid-argument", "One of those products cannot be added.");
+  const upcs = sentList(productList, req);
   if (!(await tokenRef(hid, store.chain).get()).exists) throw needsSignIn();
   // Nothing goes to a store whose chain is not offered, whatever the page asks.
   await krogerStore(hid, store);

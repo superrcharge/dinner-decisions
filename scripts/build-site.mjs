@@ -5,16 +5,22 @@
 //   node scripts/build-site.mjs
 
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { PAGES, served, currentHashes, siteHeaders, POLICY_HEADER } from "./csp.mjs";
 
 const OUT = "dist";
-// A page is listed here only once it is finished and reviewed; a draft lying
-// in the folder is never published by accident.
-const PAGES = ["index.html", "privacy.html", "terms.html", "delete.html", "accessibility.html"];
+// A page is listed (csp.mjs, PAGES) only once it is finished and reviewed;
+// a draft lying in the folder is never published by accident.
 // The legal pages carry review notes for the lawyer and for later work as
 // HTML comments. They stay in the repo and are stripped from what is served.
 const STRIP_COMMENTS = new Set(["privacy.html", "terms.html", "delete.html", "accessibility.html"]);
 
 if (!existsSync("index.html")) throw new Error("run from the repo root");
+// The Content Security Policy must name the pages' inline script as it is
+// now, or the page would not run once the policy is enforced.
+const policy = siteHeaders(JSON.parse(readFileSync("firebase.json", "utf8")))[POLICY_HEADER] || "";
+if (currentHashes().some((h) => !policy.includes(h))) {
+  throw new Error("firebase.json's Content Security Policy is out of date with the pages' inline scripts. Run: node scripts/csp.mjs");
+}
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT + "/icons", { recursive: true });
 
@@ -24,7 +30,11 @@ const copied = [];
 for (const f of [...PAGES, "site.webmanifest", "robots.txt", "sitemap.xml", "firebase-messaging-sw.js"]) {
   if (!existsSync(f)) throw new Error("missing " + f);
   if (STRIP_COMMENTS.has(f)) {
-    writeFileSync(OUT + "/" + f, readFileSync(f, "utf8").replace(/[ \t]*<!--[\s\S]*?-->[ \t]*\r?\n?/g, ""));
+    writeFileSync(OUT + "/" + f, served(readFileSync(f, "utf8").replace(/[ \t]*<!--[\s\S]*?-->[ \t]*\r?\n?/g, "")));
+  } else if (PAGES.includes(f)) {
+    // Plain line endings, whatever the checkout has: the policy's hash is of
+    // the page as served.
+    writeFileSync(OUT + "/" + f, served(readFileSync(f, "utf8")));
   } else {
     cpSync(f, OUT + "/" + f);
   }

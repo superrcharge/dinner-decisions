@@ -9,12 +9,15 @@
 // A week is named by the date it starts on, as the page writes it.
 const WEEK_SHAPE = /^\d{4}-\d{2}-\d{2}$/;
 const DAY = 24 * 60 * 60 * 1000;
+// More names than any family has. Past this the server does not count votes
+// at all, so a vote cannot be made to cost thousands of reads.
+export const MAX_PEOPLE = 50;
 
 // The same question the Shopping tab asks before it says "Everyone has
 // voted": every name in the house has picked at least one meal this week.
 // A family of one is never told about its own vote.
 export function everyoneVoted(people, votes) {
-  if (!Array.isArray(people) || people.length < 2) return false;
+  if (!Array.isArray(people) || people.length < 2 || people.length > MAX_PEOPLE) return false;
   const voted = new Set((votes || [])
     .filter((v) => v && Array.isArray(v.mealIds) && v.mealIds.length > 0)
     .map((v) => String(v.personId || "")));
@@ -28,6 +31,16 @@ export function currentWeek(weekId, now = Date.now()) {
   if (!WEEK_SHAPE.test(String(weekId || ""))) return false;
   const start = Date.parse(weekId + "T00:00:00Z");
   return Number.isFinite(start) && now >= start - DAY && now < start + 8 * DAY;
+}
+
+// A week is announced once, and only while it is the newest one announced.
+// Remembering just the last week is not enough on its own: votes saved for
+// last week, then this week, then last week again would otherwise announce
+// each switch. Week ids are dates, so they compare as text.
+export function newWeek(lastAnnounced, weekId) {
+  if (!WEEK_SHAPE.test(String(weekId || ""))) return false;
+  const last = String(lastAnnounced || "");
+  return !WEEK_SHAPE.test(last) || weekId > last;
 }
 
 // A phone's notification address, as Firebase Cloud Messaging hands it out.

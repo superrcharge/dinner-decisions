@@ -159,6 +159,9 @@ test("connect Harris Teeter once in Store Accounts; after that the cart button s
   // is back at Store Accounts by itself, showing the account connected.
   const tab = await storeSignIn(ana, "Harris Teeter");
   await expect(tab.locator("h1")).toHaveText("Your store account is connected");
+  // It says which family: a shopper sent someone else's sign-in link would
+  // see a family that is not theirs.
+  await expect(tab.locator("p")).toContainText("to The Riveras in Dinner Decisions");
   await expect(tab.locator("a")).toHaveAttribute("href", "http://127.0.0.1:5180/index.html?emu=1#accounts");
   const callback = tab.url();
   await tab.screenshot({ path: "test-results/screens/stores-connected-page.png" });
@@ -448,6 +451,20 @@ test("only the family's own phones can use its store accounts, and only with Eas
   await (await storeSignIn(ana, "Harris Teeter")).close();
   await expect(acct(ana, "hart").locator(".acct-on")).toHaveText("Connected");
   await ana.click("#dlgCancel");
+
+  // Records for chains that are not on offer cost nothing: a phone that files
+  // 130 made-up Kroger stores does not use up the family's lookups for the day.
+  // What is counted is the chain list (1) and the one real store (2).
+  await ana.evaluate(([h, id]) => {
+    const b = firebase.firestore().batch();
+    const stores = firebase.firestore().collection("households").doc(h).collection("stores");
+    for (let i = 0; i < 130; i++) b.set(stores.doc("junk" + i), { provider: "kroger", storeId: id, updatedAt: "x" });
+    return b.commit();
+  }, [hid, "09700025"]);
+  await remove(`households/${hid}/private/usage`);
+  const listed = await call(ana, "storeAccounts", { hid });
+  expect(listed.accounts.map((a) => a.chain)).toContain("hart");
+  expect((await stored(`households/${hid}/private/usage`)).fields.krogerStores.integerValue).toBe("3");
 
   // The family's own daily limit, and the whole app's, each stop with a plain reason.
   await put(`households/${hid}/private/usage`, { day: { stringValue: today() }, krogerProducts: { integerValue: "299" } });

@@ -28,6 +28,9 @@ test("a phone on the old address moves to the new one: same family, same person,
 
   await page.goto(OLD + "&oldhost=1");
   await page.waitForURL(NEW);
+  // The new address asks once, by the family's name, before it joins.
+  await expect(page.locator("#dialog .dialog-title")).toHaveText("Join The Riveras?");
+  await page.click("#moveJoin");
   await expect(page.locator("#dialog .dialog-title")).toHaveText("You’re all moved");
   expect(new URL(page.url()).hash, "the move is cleared from the address bar").toBe("");
   await page.screenshot({ path: "test-results/screens/move-arrived.png" });
@@ -61,6 +64,9 @@ test("a pick made just before the move, not yet sent, still reaches the family",
 
   await page.goto(OLD + "&oldhost=1");
   await page.waitForURL(NEW);
+  // The new address asks once, by the family's name, before it joins.
+  await expect(page.locator("#dialog .dialog-title")).toHaveText("Join The Riveras?");
+  await page.click("#moveJoin");
   await expect(page.locator("#dialog .dialog-title")).toHaveText("You’re all moved");
   const votes = await stored(`households/${hid}/votes`);
   const picked = (votes.documents || []).flatMap((d) => (d.fields.mealIds.arrayValue.values || []).map((v) => v.stringValue));
@@ -101,6 +107,34 @@ test("a move link cannot pull a phone out of the family it is already in", async
   noErrors(ben);
 });
 
+test("a move link someone else sent does not put a new phone in their family until it taps Join", async ({ browser }) => {
+  const { page: ana, code, hid } = await familyOnOldAddress(browser);
+
+  // A stranger who knows the Riveras' code crafts a move link, asking to be
+  // made the manager, and sends it to a phone that is in no family yet.
+  const crafted = { h: hid, c: code.replace("-", ""), p: "", a: 1, u: "" };
+  const cal = await phone(browser);
+  await expect(cal.locator("#barStatus")).toHaveText(/Not joined/i);
+  await cal.goto("/index.html?emu=1&from=link#move=" + encodeURIComponent(JSON.stringify(crafted)));
+
+  // It is asked, by the family's name, and nothing has happened yet.
+  await expect(cal.locator("#dialog .dialog-title")).toHaveText("Join The Riveras?");
+  await expect(cal.locator("#moveJoin")).toHaveText("Join");
+  await cal.screenshot({ path: "test-results/screens/move-confirm.png" });
+  const calUid = await uid(cal);
+  expect(await stored(`households/${hid}/members/${calUid}`)).toBeNull();
+  expect(await cal.evaluate(() => localStorage.getItem("dinner.householdId"))).toBeNull();
+
+  // Not Now leaves it in no family, and not made a manager either.
+  await cal.click("#dlgCancel");
+  await expect(cal.locator("#dialog")).toHaveCount(0);
+  await expect(cal.locator("#barStatus")).toHaveText(/Not joined/i);
+  expect(await stored(`households/${hid}/members/${calUid}`)).toBeNull();
+  expect(await cal.evaluate(() => localStorage.getItem("dinner.householdId"))).toBeNull();
+  expect(await cal.evaluate(() => localStorage.getItem("dinner.manager"))).toBeNull();
+  noErrors(ana, cal);
+});
+
 test("on an iPhone home screen the old icon waits for a tap that opens Safari, and Safari shows the code for the new icon", async ({ browser }) => {
   const iphone = "Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Mobile/15E148 Safari/604.1";
   const { page, code, hid } = await familyOnOldAddress(browser, { userAgent: iphone });
@@ -123,6 +157,7 @@ test("on an iPhone home screen the old icon waits for a tap that opens Safari, a
 
   const [safari] = await Promise.all([page.context().waitForEvent("page"), page.click("#moveGo")]);
   await safari.waitForURL(NEW);
+  await safari.click("#moveJoin");
   await expect(safari.locator("#movedCode")).toHaveText(code);
   // Copy, so the new icon gets it by pasting.
   await safari.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin: "http://127.0.0.1:5180" });
