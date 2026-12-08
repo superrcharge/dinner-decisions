@@ -6,6 +6,7 @@
   "scripts": {
     "test:rules": "firebase emulators:exec --only firestore --project demo-dinner-decisions \"node --test tests/rules.test.mjs\"",
     "test:e2e": "node scripts/test-keys.mjs && firebase emulators:exec --only auth,firestore,functions --project demo-dinner-decisions \"playwright test\"",
+    "test:android": "firebase emulators:exec --only auth,firestore --project demo-dinner-decisions \"playwright test --config playwright.android.config.mjs\"",
     "rules:deploy": "firebase deploy --only firestore:rules",
     "test:live": "firebase projects:list && playwright test --config playwright.live.config.mjs",
     "test:functions": "npm --prefix functions test",
