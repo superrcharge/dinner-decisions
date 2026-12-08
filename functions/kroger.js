@@ -223,7 +223,12 @@ export function cartBody(upcs) {
 
 /* ---------------- the client ---------------- */
 
-export const CHAINS_KEEP_MS = 60 * 60 * 1000;
+// How many calls Kroger counts for each lookup, which is what the server
+// counts against Kroger's daily allowance (index.js, spend). A store search
+// and a store's details each also ask for the list of chains, and Kroger
+// counts that against the same store allowance. A test holds these to what
+// the client really sends.
+export const KROGER_CALLS = { chains: 1, stores: 2, store: 2 };
 
 export function krogerClient({ base = DEFAULT_BASE, clientId, clientSecret, fetchImpl = fetch, now = Date.now }) {
   const root = base.replace(/\/+$/, "");
@@ -287,20 +292,7 @@ export function krogerClient({ base = DEFAULT_BASE, clientId, clientSecret, fetc
     }
   }
 
-  // The chains on offer change perhaps once a year, and Kroger counts a call
-  // for them against the same small daily allowance as store lookups. So
-  // the answer is kept for an hour rather than asked for with every lookup;
-  // a failed answer is not kept. It names chains, never a shopper or where
-  // one is.
-  let chainsKept = null;
-  const chains = async () => {
-    if (chainsKept && now() - chainsKept.at < CHAINS_KEEP_MS) return chainsKept.value;
-    const at = now();
-    const p = get("/v1/chains").then(parseChains);
-    chainsKept = { at, value: p };
-    p.catch(() => { if (chainsKept && chainsKept.value === p) chainsKept = null; });
-    return p;
-  };
+  const chains = async () => parseChains(await get("/v1/chains"));
 
   return {
     chains,

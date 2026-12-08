@@ -7,8 +7,8 @@
 // prove more, not less:
 //   - the full Content Security Policy is enforced here, where the live site
 //     may still only report on it (scripts/csp.mjs, POLICY_HEADER);
-//   - the page may also reach the local emulators and pretend stores
-//     (127.0.0.1 and localhost, any port).
+//   - the page may also reach, and frame, the local emulators and pretend
+//     stores (127.0.0.1 and localhost, any port).
 // Pages are served with plain line endings, as the site build publishes them.
 //
 //   node tests/serve.mjs [port]
@@ -41,7 +41,10 @@ function hostingHeaders() {
   delete h[POLICY_HEADER];
   if (full) {
     const local = "http://127.0.0.1:* http://localhost:* ws://127.0.0.1:* ws://localhost:*";
-    const policy = full.replace(/(^|;\s*)connect-src ([^;]*)/, "$1connect-src $2 " + local);
+    // The emulators' sign-in frame too: live, that frame is firebaseapp.com.
+    const policy = full
+      .replace(/(^|;\s*)connect-src ([^;]*)/, "$1connect-src $2 " + local)
+      .replace(/(^|;\s*)frame-src ([^;]*)/, "$1frame-src $2 http://127.0.0.1:* http://localhost:*");
     h["Content-Security-Policy"] = [h["Content-Security-Policy"], policy].filter(Boolean).join(", ");
   }
   return h;

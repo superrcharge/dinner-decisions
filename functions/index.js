@@ -39,7 +39,7 @@ import { onDocumentDeleted, onDocumentWritten } from "firebase-functions/v2/fire
 import { setGlobalOptions, logger } from "firebase-functions/v2";
 import { defineSecret, defineString } from "firebase-functions/params";
 import { walmartClient, DEFAULT_BASE as WALMART_DEFAULT_BASE } from "./walmart.js";
-import { krogerClient, searchTerm, cartUrl, pkce, KrogerError, KROGER_FAMILY, DEFAULT_BASE as KROGER_DEFAULT_BASE } from "./kroger.js";
+import { krogerClient, KROGER_CALLS, searchTerm, cartUrl, pkce, KrogerError, KROGER_FAMILY, DEFAULT_BASE as KROGER_DEFAULT_BASE } from "./kroger.js";
 import { seal, open } from "./tokenbox.js";
 import { everyoneVoted, currentWeek, newWeek, tokenOk, allVotedMessage, pushMessage, deadToken, MAX_PEOPLE } from "./notify.js";
 import { shoppingList, productList, ListError } from "./lists.js";
@@ -85,16 +85,15 @@ const PLUS = ["beta", "active"];
 const FAMILY_DAILY = {
   walmart: 300,        // Walmart lookups
   krogerProducts: 300, // product searches
-  krogerStores: 120,   // ZIP lookups, and a store's details each time it is shown, matched at or sent to
+  krogerStores: 240,   // Kroger store calls (two per lookup): ZIP lookups, and a store's details each time it is shown, matched at or sent to
   krogerCart: 20,      // lists sent to a cart
   krogerSignIn: 15     // sign-ins started
 };
 // Kroger allows the whole app 10,000 product calls, 1,600 store calls and
 // 5,000 cart calls a day. The app stops a little short of each, with a plain
-// "try again tomorrow", rather than run into Kroger's refusal. The list of
-// chains is a store call too, asked for at most once an hour by each running
-// instance (kroger.js): 5 instances x 24 is 120 a day, inside the 200 left
-// over.
+// "try again tomorrow", rather than run into Kroger's refusal. What is
+// counted is Kroger's own calls (kroger.js, KROGER_CALLS): a store lookup is
+// two, because it also asks for the list of chains.
 const KROGER_DAILY = { products: 9000, locations: 1400, cart: 4500 };
 const SIGN_IN_MINUTES = 10;
 
@@ -342,7 +341,7 @@ export const storeFind = onCall({ ...CALL, secrets: STORE_SECRETS }, async (req)
 
   const find = {
     async kroger() {
-      await spend(hid, "krogerStores", 1, "locations");
+      await spend(hid, "krogerStores", KROGER_CALLS.stores, "locations");
       return (await kroger().stores(zip, only)).map((s) => ({ provider: "kroger", chain: s.chain, chainName: s.chainName, id: s.id, name: s.name, address: s.address }));
     },
     async walmart() {
@@ -383,7 +382,7 @@ export const storeAccounts = onCall({ ...CALL, secrets: STORE_SECRETS }, async (
   const accounts = [];
   const notes = [];
   if (on.includes("kroger")) {
-    await spend(hid, "krogerStores", 1, "locations");
+    await spend(hid, "krogerStores", KROGER_CALLS.chains, "locations");
     // Kroger not answering must not take the other stores down with it:
     // its chains are left out, with a line saying so.
     let chains = new Map();
@@ -396,7 +395,7 @@ export const storeAccounts = onCall({ ...CALL, secrets: STORE_SECRETS }, async (
     // Only a store picked at a chain on offer is looked up, so only those are
     // counted: any number of other records under stores/ costs nothing.
     const picked = [...chains.values()].filter((c) => mine[c.slug] && mine[c.slug].provider === "kroger");
-    await spend(hid, "krogerStores", picked.length, "locations");
+    await spend(hid, "krogerStores", KROGER_CALLS.store * picked.length, "locations");
     for (const c of chains.values()) {
       let store = null;
       if (mine[c.slug] && mine[c.slug].provider === "kroger") {
@@ -494,7 +493,7 @@ async function walmartMatch(hid, store, items, refresh) {
 // to it. One whose chain is not offered, or is not the chain it is filed
 // under, is refused.
 async function krogerStore(hid, store) {
-  await spend(hid, "krogerStores", 1, "locations");
+  await spend(hid, "krogerStores", KROGER_CALLS.store, "locations");
   let at;
   try {
     at = await kroger().store(store.id);

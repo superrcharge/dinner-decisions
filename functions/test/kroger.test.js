@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import {
+  KROGER_CALLS,
   krogerClient, parseChains, parseStores, parseStoreDetails, parseProducts, productImage, safeImage,
   searchTerm, cartUrl, cartBody, pkce, authorizeUrl, KrogerError, CART_SCOPE, CHAINS_OFFERED, chainSlug, isGroceryStore
 } from "../kroger.js";
@@ -241,7 +242,7 @@ test("the client signs in as the app once, then asks for stores and products wit
 
   // Half an hour on, the app's token has run out and a new one is fetched.
   clock += 1800 * 1000;
-  await c.stores("28306");
+  await c.chains();
   assert.equal(k.calls.filter((x) => x.path === "/v1/connect/oauth2/token").length, 2);
 });
 
@@ -294,31 +295,15 @@ test("a Kroger error carries its status and Kroger's own code", async () => {
   await assert.rejects(c2.exchange({ code: "c", verifier: "v", redirectUri: "r" }), (e) => e.code === "no-refresh-token");
 });
 
-test("the list of chains is asked for once an hour, not with every store lookup", async () => {
+test("each lookup is counted as the number of calls Kroger counts", async () => {
   const k = pretend();
-  let clock = 1000;
-  const c = krogerClient({ base: "https://example.test", clientId: "app", clientSecret: "shh", fetchImpl: k.fetchImpl, now: () => clock });
-  const chainCalls = () => k.calls.filter((x) => x.path === "/v1/chains").length;
-  await c.stores("28306");
-  await c.store("09700025");
-  await c.stores("28306", "hart");
-  await c.chains();
-  assert.equal(chainCalls(), 1);
-  assert.equal(k.calls.filter((x) => x.path.startsWith("/v1/locations")).length, 3);
-  clock += 60 * 60 * 1000;
-  await c.store("09700025");
-  assert.equal(chainCalls(), 2);
-});
-
-test("a failed chains answer is not kept: the next lookup asks again", async () => {
-  let fail = true;
-  const k = pretend({
-    "/v1/chains": () => fail ? new Response(JSON.stringify({ errors: { code: "X", reason: "down" } }), { status: 503 }) : new Response(JSON.stringify(CHAINS), { status: 200 })
-  });
   const c = krogerClient({ base: "https://example.test", clientId: "app", clientSecret: "shh", fetchImpl: k.fetchImpl });
-  await assert.rejects(c.chains());
-  fail = false;
-  assert.equal((await c.chains()).size, 3);
+  const storeCalls = () => k.calls.filter((x) => x.path === "/v1/chains" || x.path.startsWith("/v1/locations")).length;
+  for (const [name, run] of [["chains", () => c.chains()], ["stores", () => c.stores("28306")], ["store", () => c.store("09700025")]]) {
+    const before = storeCalls();
+    await run();
+    assert.equal(storeCalls() - before, KROGER_CALLS[name], name);
+  }
 });
 
 test("a token box with a shortened seal does not open", () => {

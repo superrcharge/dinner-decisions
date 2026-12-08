@@ -454,6 +454,7 @@ test("only the family's own phones can use its store accounts, and only with Eas
 
   // Records for chains that are not on offer cost nothing: a phone that files
   // 130 made-up Kroger stores does not use up the family's lookups for the day.
+  // What is counted is the chain list (1) and the one real store (2).
   await ana.evaluate(([h, id]) => {
     const b = firebase.firestore().batch();
     const stores = firebase.firestore().collection("households").doc(h).collection("stores");
@@ -463,7 +464,7 @@ test("only the family's own phones can use its store accounts, and only with Eas
   await remove(`households/${hid}/private/usage`);
   const listed = await call(ana, "storeAccounts", { hid });
   expect(listed.accounts.map((a) => a.chain)).toContain("hart");
-  expect((await stored(`households/${hid}/private/usage`)).fields.krogerStores.integerValue).toBe("2");
+  expect((await stored(`households/${hid}/private/usage`)).fields.krogerStores.integerValue).toBe("3");
 
   // The family's own daily limit, and the whole app's, each stop with a plain reason.
   await put(`households/${hid}/private/usage`, { day: { stringValue: today() }, krogerProducts: { integerValue: "299" } });
