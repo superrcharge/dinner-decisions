@@ -90,7 +90,24 @@ Free.
 
 About 1,500 characters.
 
-**What's New** (first version)
+**What's New**
+
+Each version's notes, newest first; the full list of changes is in CHANGELOG.md.
+
+1.2:
+
+The first update since 1.0, for both stores (Android 1.1 went only to internal testing).
+Up to 500 characters on Google Play and 4,000 on the App Store; the same words in both.
+
+```
+New: the Pantry, your saved list of ingredients.
+New: Notify me when everyone has voted.
+New: Easy Mode (beta) sends your list to a Walmart, Kroger, Harris Teeter or Food 4 Less cart.
+Fixed: a meal with no votes drops out of the plan.
+Safer: a family link asks before it adds your phone.
+```
+
+1.0:
 
 ```
 The first version of Dinner Decisions for iPhone.
@@ -111,7 +128,11 @@ Everyone votes on the week's dinners. The shopper sees what won and what to buy.
 Use the Apple description above, unchanged.
 It has no Apple-only wording.
 
-**Release notes** (first version)
+**Release notes**
+
+1.2: the same words as the App Store's What's New above.
+
+1.0:
 
 ```
 The first version of Dinner Decisions for Android.

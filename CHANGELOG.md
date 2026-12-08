@@ -1,0 +1,35 @@
+# Changelog
+
+What changed in Dinner Decisions, by app version.
+The website always runs the newest page; the iPhone and Android apps carry the same version number and get the same changes (store/README.md).
+Each version's store notes are in store/listing.md.
+
+This file is kept by hand: add to "Next" with every change a family would notice, and move it under a version when that version goes to the stores.
+
+## Next
+
+Nothing yet.
+
+## 1.2 - December 7, 2026
+
+The first update in both stores: Android 1.1 went only to internal testing, and iPhone 1.1 was never built, so 1.2 carries everything since 1.0.
+
+### Added
+- The Pantry: the saved ingredient list, with + From Pantry beside + Ingredient.
+- Notify me when everyone has voted: a switch in Manage, one notification a week when the last person votes.
+- Easy Mode (beta): send the shopping list to a Walmart cart or a Kroger, Harris Teeter or Food 4 Less account.
+
+### Fixed
+- A meal nobody voted for drops out of the plan.
+
+### Security
+- A family link sent by someone else asks "Join <family>?" before it adds the phone, instead of joining on its own.
+- "Everyone has voted" is sent once a week and cannot be set off again by switching votes between weeks.
+- The page connected after a store sign-in names the family the store account went to.
+- The server refuses oversized requests early, caps how much one vote or one store screen can cost, and keeps Kroger store lookups inside Kroger's daily allowance.
+- Stored store sign-ins require the full-length encryption check.
+- Website only: other sites cannot show the page inside their own, and a Content Security Policy goes out in report-only mode first.
+
+## 1.0 - December 6, 2026
+
+Sent to both stores for review: the family votes on the week's dinners, and the shopper sees what won and what to buy.
