@@ -8,7 +8,8 @@ This file is kept by hand: add to "Next" with every change a family would notice
 
 ## Next
 
-Nothing yet.
+### Fixed
+- iPhone app: Easy Mode no longer says "Something went wrong" on every store screen. The app now proves itself to the server with Apple's App Attest (1.2 build 2; build 1 never reached the App Store).
 
 ## 1.2 - December 7, 2026
 

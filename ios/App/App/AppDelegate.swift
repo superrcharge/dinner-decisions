@@ -1,5 +1,7 @@
 import UIKit
 import Capacitor
+import FirebaseCore
+import FirebaseAppCheck
 
 @UIApplicationMain
 class AppDelegate: UIResponder, UIApplicationDelegate {
@@ -7,7 +9,19 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     var window: UIWindow?
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
-        // Override point for customization after application launch.
+        // App Check (Easy Mode): Firebase takes the provider only if it is
+        // set before FirebaseApp.configure(). The App Check plugin configures
+        // Firebase when it loads and sets App Attest later, in initialize(),
+        // which is too late: the app then fell back to DeviceCheck, which the
+        // Firebase project does not have, got no pass, and every Easy Mode
+        // call was refused (401). Found on the 1.2 build 1 TestFlight copy,
+        // Dec 9, 2026. Doing both here first, before Capacitor loads the
+        // plugins, makes App Attest the provider; the plugin then finds
+        // Firebase already configured.
+        if FirebaseApp.app() == nil && FirebaseOptions.defaultOptions() != nil {
+            AppCheck.setAppCheckProviderFactory(AppAttestFactory())
+            FirebaseApp.configure()
+        }
         return true
     }
 
@@ -53,5 +67,20 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
                                           sessionRole: connectingSceneSession.role)
         config.delegateClass = SceneDelegate.self
         return config
+    }
+}
+
+// App Attest on every iPhone the app supports (iOS 15 and later), the
+// provider registered for the iPhone app in Firebase App Check. The
+// simulator has no App Attest, so it keeps Firebase's own choice there, the
+// debug provider (mise run ios-test runs against the emulators, which take
+// any pass).
+final class AppAttestFactory: NSObject, AppCheckProviderFactory {
+    func createProvider(with app: FirebaseApp) -> AppCheckProvider? {
+        #if targetEnvironment(simulator)
+        return AppCheckDebugProvider(app: app)
+        #else
+        return AppAttestProvider(app: app)
+        #endif
     }
 }
