@@ -18,6 +18,11 @@ updates:
   # The page's build and test tooling, and the store apps' Capacitor kit.
   # firebase-web-compat is pinned to the Firebase version the page loads
   # (scripts/build-app.mjs checks they match), so it moves only with the page.
+  # Only its prebuilt browser files are used, so package.json's "overrides"
+  # lift its Node-only parts (undici, grpc-js) past their advisories. They are
+  # keyed by the @firebase package names, not the alias, because npm 10 (CI's
+  # Node 22) ignores an override keyed by an alias. They can go once the page
+  # moves to a newer Firebase.
   - package-ecosystem: npm
     directory: /
     schedule:
