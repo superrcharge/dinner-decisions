@@ -323,6 +323,33 @@ The private `admin/delete-family.mjs` finds the family by name or invite code, l
 `index.html` carries the page title and description shown in search results, a canonical link to `dinnerdecisions.app`, structured data describing the app, and the link preview card (Open Graph tags and `icons/og-image.png`) shown when a link is texted or posted.
 Google Search Console, verified by a DNS record at Cloudflare, shows which searches find the site without adding any tracking to it.
 
+## The whole system on one page
+
+One page, `index.html`, is the whole app: the website, the Android app and the iPhone app all run it.
+Firebase does the rest. Firestore holds each family's data and pushes every vote to every phone live.
+The security rules are the real gate, because the site is public and nobody makes an account.
+Cloud Functions are the only place secrets live: store carts (Easy Mode) and the everyone-has-voted notification.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./diagrams/systems-dark.svg">
+  <img src="./diagrams/systems-light.svg" alt="The whole system in five columns. How it gets there: Firebase Hosting serves the website, and the App Store and Google Play install the apps, which bundle the same page. On each phone: the website, the Android app and the iPhone app all run index.html, which keeps which family and who is picking in the phone's own storage. Firebase: anonymous Auth, App Check proving it is the real app, the security rules that gate every live read and write, and Firestore behind them. Cloud Functions: Easy Mode, called from the page with App Check required, reads its keys from Secret Manager and talks to Walmart and Kroger; Everyone voted? watches each vote and pushes through Cloud Messaging; Clean-up removes a deleted family's store tokens and push addresses." width="100%">
+</picture>
+
+Questions this design gets, and where the answer lives:
+
+| Question | Answer | Where to look |
+|---|---|---|
+| Why no backend server of your own? | The page talks straight to Firestore and the security rules do the job an API layer would. Fewer parts, $0 at this size. A server runs only where a secret must be kept. | `firestore.rules`, `functions/` |
+| No accounts, so what stops a stranger? | Anonymous sign-in admits a phone to nothing. It joins only by writing the invite code, which the rules check against a copy it can't read. Families and codes can't be listed, and both are unguessable. | [Who gets in](#who-gets-in) |
+| Is the Manage code security? | No. It keeps the Manage tab off the kids' phones. The rules treat every member alike on purpose: it's a household. | `MANAGE_PIN` in `index.html` |
+| What stops a copied app or a script? | App Check: reCAPTCHA on the web, App Attest on iPhone, Play Integrity on Android. Easy Mode requires it now; Firestore only watches until few phones are on 1.0. | [App Check](#app-check) |
+| Two people vote at the same time? | One document per person per week, so two phones never write the same document and no vote is lost. | `votes/<week>__<person>` |
+| Where do store keys and sign-ins live? | Never on a phone. Keys are in Secret Manager; store tokens are encrypted under `private/`, which no phone can read. | `functions/tokenbox.js` |
+| Why one page for web and both apps? | One codebase, three places. Capacitor bundles the same `index.html`, so the apps open offline and a fix lands everywhere. Native parts (push, App Check, share) switch on only inside the apps. | `scripts/build-app.mjs` |
+| What does it cost if it grows? | Inside the free tier today ($0). Opening the app is about a hundred reads. Budget alerts from $5 to $25 a month. | [Cost](#cost) |
+| What if data is lost? | Google backs up daily (kept 7 days), a nightly copy goes to a second machine (30 days), and the database has delete protection. | [Backups](#backups) |
+| Known weak spots? | Kroger's gateway blocks the server (Walmart works). Firestore doesn't enforce App Check yet. iPhone push needs the Apple key in Firebase. | `store/README.md` |
+
 ## How it's put together
 
 Two moving parts that never talk to each other: Firebase Hosting serves the code, Firestore holds the data, and the page in the browser is the only thing that touches both.
