@@ -8,6 +8,9 @@ This file is kept by hand: add to "Next" with every change a family would notice
 
 ## Next
 
+### Added
+- Import a recipe: in Manage, above Add a meal. Paste a link or the whole recipe, check the name and the ingredients, and the meal is added with them.
+
 ### Changed
 - How it works: the "Make it feel like an app" item is gone. On the website it is now "Get the app", with the App Store and Google Play links; inside the apps there is nothing to install.
 - Manage: the small print after Invite code, Manage code, Easy Mode and Store accounts sits a little apart from the name, and a plain note is in the page's own font.

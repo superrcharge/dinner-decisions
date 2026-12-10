@@ -938,6 +938,34 @@
 
   .pill-add:hover { background: var(--accent); color: var(--accent-ink); }
 
+  /* Import a recipe sits above the Add a meal box, as a pill like the ones
+     under each meal, so it reads as a second way in rather than a rival to Add. */
+  .import-btn { margin: 12px 0 -4px; font-size: 13px; padding: 4px 12px; }
+
+  .import-box {
+    width: 100%;
+    box-sizing: border-box;
+    min-height: 130px;
+    resize: vertical;
+    font: inherit;
+    font-size: 16px;
+    line-height: 1.4;
+    color: var(--ink);
+    background: var(--surface);
+    border: 1px solid var(--line-strong);
+    border-radius: 10px;
+    padding: 10px 12px;
+  }
+  .import-box::placeholder { color: var(--ink-faint); }
+
+  /* The checked recipe: the name, then one box per ingredient with an x, in
+     the same row shape as a meal's ingredients. */
+  .import-list { display: flex; flex-direction: column; gap: 6px; padding: 2px 6px 0; }
+  .import-list .ing { padding: 0; }
+  .import-list input[type="text"] { padding: 7px 10px; font-size: 15px; }
+  .import-count { font-size: 13px; color: var(--ink-muted); padding: 8px 12px 2px; }
+  .import-count.over { color: var(--warm); }
+
   /* Left padding matches where the meal name starts, so an ingredient reads
      as belonging to the meal above it rather than floating out to the margin. */
   .row-expand {
@@ -1778,6 +1806,7 @@
     <div class="rows" id="suggestionRows"></div>
 
     <h2 class="section">Meal List <span class="section-count" id="mealCount"></span></h2>
+    <button class="pill-add import-btn" type="button" id="importBtn">Import a recipe</button>
     <div class="addrow">
       <input type="text" id="manageAddInput" placeholder="Add a meal&hellip;" autocomplete="off" maxlength="60">
       <button class="btn btn-primary" id="manageAddBtn" type="button">Add</button>
@@ -3516,6 +3545,186 @@
       '<div class="help-legal"><a href="privacy.html">Privacy</a> &middot; <a href="terms.html">Terms</a> &middot; ' +
       '<a href="delete.html">Delete your data</a> &middot; <a href="accessibility.html">Accessibility</a></div>' +
       "</div>" + cancelRow("Done"), null, "dialog-tall");
+  }
+
+  /* ---------------- importing a recipe ---------------- */
+
+  // A recipe from a link (the server reads the page) or from pasted text
+  // (read here). Either way the name and the ingredients are shown to check
+  // before anything is saved, because the guesses are only guesses.
+  var IMPORT = { name: "", ingredients: [] };
+
+  var ING_UNITS = "cups?|c\\.|tablespoons?|tbsps?\\.?|tbs\\.?|teaspoons?|tsps?\\.?|ounces?|oz\\.?|fl\\.? ?oz\\.?|pounds?|lbs?\\.?|grams?|g|kgs?|kilograms?|ml|milliliters?|millilitres?|liters?|litres?|l|quarts?|qts?\\.?|pints?|pts?\\.?|gallons?|cloves?|cans?|jars?|containers?|tubs?|bottles?|bags?|packages?|pkgs?\\.?|packets?|boxes|sticks?|slices?|pinch(?:es)?|dash(?:es)?|handfuls?|bunch(?:es)?|heads?|sprigs?|stalks?|ribs?|ears?|pieces?|pcs?\\.?|large|medium|small|whole|x";
+  var ING_QTY = "(?:\\d+\\s*[\\/\u2044]\\s*\\d+|\\d+(?:[.,]\\d+)?|[\u00bd\u2153\u2154\u00bc\u00be\u215b\u215c\u215d\u215e])";
+  var ING_RANGE = ING_QTY + "(?:\\s*(?:-|\u2013|to|or)\\s*" + ING_QTY + ")?";
+  var ING_LEAD = new RegExp("^(?:" + ING_RANGE + "\\s*)+(?:(?:" + ING_UNITS + ")\\.?\\s+(?:of\\s+)?)?", "i");
+  var ING_PREP = /^(?:fresh(?:ly)?|finely|roughly|thinly|thickly|coarsely|diced|chopped|minced|sliced|grated|shredded|crushed|cubed|peeled)\s+/i;
+  var ING_TAIL = /\s+(?:diced|chopped|minced|sliced|grated|shredded|melted|softened|beaten|peeled|crushed|cubed|halved|quartered|divided|drained|rinsed|thawed|at room temperature|to taste|for serving|for garnish|for the pan|optional|or more to taste|plus more.*)\b.*$/i;
+
+  // "2 cups finely chopped white onion, divided" becomes "White onion": the
+  // quantity, the unit, the prep words and anything after a comma go, so the
+  // same ingredient on two meals merges on the grocery list. What is left is
+  // shown in a box to fix, because the guess is sometimes wrong.
+  function tidyIngredient(raw) {
+    var t = clean(raw, 120)
+      .replace(/^[\s\u2022\u00b7\-\u2013\u2014*\u25a2\u2610\u2713\u2714]+/, "")
+      .replace(/^\d+[.)]\s+/, "")
+      .replace(/\([^)]*\)/g, " ")
+      .replace(/\s+/g, " ").trim();
+    t = t.replace(ING_LEAD, "").replace(/^(?:of|a|an)\s+/i, "");
+    t = t.replace(ING_PREP, "").replace(ING_PREP, "");
+    t = t.replace(/,.*$/, "").replace(ING_TAIL, "");
+    t = clean(t, 60);
+    return t ? t.charAt(0).toUpperCase() + t.slice(1) : "";
+  }
+
+  function uniqueNames(list) {
+    // A list, not an object keyed by the text, so an ingredient called
+    // "constructor" is an ingredient; the lists here are 40 lines at most.
+    var seen = [];
+    return list.filter(function (x) {
+      var k = x.toLowerCase();
+      if (!x || seen.indexOf(k) !== -1) return false;
+      seen.push(k);
+      return true;
+    });
+  }
+
+  // Pasted text: the name is the first line unless it is a heading or an
+  // ingredient; the ingredients are the lines under an "Ingredients" heading
+  // up to the directions, or failing a heading, the lines that start with an
+  // amount or a bullet.
+  var ING_HEAD = /^(?:ingredients?|what you(?:'|\u2019)?ll need|what you need|you will need|shopping list)\b/i;
+  var ING_STOP = /^(?:directions?|instructions?|method|steps?|preparation|how to make|to make|notes?|nutrition|equipment|tips?|serves?|yield|makes)\b/i;
+  var ING_LOOKS = /^(?:[\u2022\u00b7\-\u2013\u2014*\u25a2\u2610]|\d|[\u00bd\u2153\u2154\u00bc\u00be\u215b\u215c\u215d\u215e])/;
+
+  function parseRecipeText(text) {
+    var lines = String(text || "").split(/\r?\n/).map(function (l) { return clean(l, 200); }).filter(Boolean);
+    var start = -1, end = lines.length, i;
+    for (i = 0; i < lines.length; i++) if (ING_HEAD.test(lines[i])) { start = i + 1; break; }
+    var list;
+    if (start >= 0) {
+      for (i = start; i < lines.length; i++) if (ING_STOP.test(lines[i])) { end = i; break; }
+      list = lines.slice(start, end);
+    } else {
+      list = lines.filter(function (l) { return ING_LOOKS.test(l); });
+      if (!list.length && lines.length <= 40) list = lines.slice(1);
+    }
+    var first = lines[0] || "";
+    var name = start === 1 || ING_HEAD.test(first) || ING_LOOKS.test(first) || first.length > 60 ? "" : first;
+    // "For the sauce:" inside the list is a heading, not an ingredient.
+    list = list.filter(function (l) { return !/:$/.test(l) && !ING_STOP.test(l) && !ING_HEAD.test(l); });
+    return {
+      name: clean(name.replace(/\s*recipe$/i, ""), 60),
+      ingredients: uniqueNames(list.map(tidyIngredient)).slice(0, 40)
+    };
+  }
+
+  function openImport() {
+    openDialog("Import a recipe",
+      '<h2 class="dialog-title">Import a recipe</h2>' +
+      '<div class="menu-note">Paste a link to the recipe, or the whole recipe as text. The name and the ingredients are picked out for you to check before anything is saved.</div>' +
+      '<div class="menu-stack">' +
+      '<textarea id="importText" class="import-box" placeholder="https://&hellip; or the recipe, ingredients and all" rows="6"></textarea>' +
+      '<button class="btn btn-primary" id="importGo" type="button">Next</button>' +
+      "</div>" + errorLine() + cancelRow(), "importText");
+  }
+
+  function submitImport() {
+    var box = $("importText");
+    if (!box || !$("importGo") || $("importGo").disabled) return;
+    var text = box.value.trim();
+    if (!text) return;
+    dialogError("");
+    if (/^https?:\/\/\S+$/i.test(text)) {
+      if (!easyModeHere()) return dialogError("This version of the app cannot read links yet. Paste the recipe text instead.");
+      if (notReady("importGo", submitImport)) return;
+      busy("importGo", true, "Reading\u2026");
+      callable("recipeFetch", 30000)({ hid: S.hid, url: text }).then(function (r) {
+        var d = (r && r.data) || {};
+        openImportPreview(d.name, d.ingredients || []);
+      }).catch(function (e) {
+        busy("importGo", false);
+        dialogError(callText(e));
+      });
+      return;
+    }
+    var parsed = parseRecipeText(text);
+    if (!parsed.ingredients.length) return dialogError("No ingredients found in that. Paste the whole recipe, one ingredient per line.");
+    openImportPreview(parsed.name, parsed.ingredients);
+  }
+
+  function openImportPreview(name, ingredients) {
+    IMPORT = {
+      name: clean(name, 60),
+      ingredients: uniqueNames([].concat(ingredients || []).map(tidyIngredient)).slice(0, 40)
+    };
+    openDialog("Check the recipe",
+      '<div class="dialog-head"><h2 class="dialog-title">Check the recipe</h2>' + closeX() + "</div>" +
+      '<div class="menu-note">Fix anything that came out wrong. A meal holds up to 20 ingredients.</div>' +
+      '<div class="menu-stack">' +
+      '<input type="text" id="importName" placeholder="Meal name" autocomplete="off" maxlength="60" value="' + esc(IMPORT.name) + '">' +
+      "</div>" +
+      '<div class="import-list" id="importList"></div>' +
+      '<div class="import-count" id="importCount"></div>' +
+      '<div class="menu-stack"><button class="btn btn-primary" id="importSave" type="button">Add to the meal list</button></div>' +
+      errorLine() + cancelRow(), IMPORT.name ? null : "importName", "dialog-tall");
+    drawImportRows();
+  }
+
+  function drawImportRows() {
+    var list = $("importList");
+    if (!list) return;
+    list.innerHTML = IMPORT.ingredients.map(function (name, i) {
+      return '<div class="ing"><input type="text" class="imp-ing" data-impi="' + i + '" maxlength="60" value="' + esc(name) + '" aria-label="Ingredient ' + (i + 1) + '">' +
+        '<button class="ing-x" type="button" title="Remove" aria-label="Remove ' + esc(name) + '" data-impx="' + i + '">&times;</button></div>';
+    }).join("") || '<div class="ing-empty">No ingredients. Add them to the meal after saving.</div>';
+    var n = IMPORT.ingredients.length;
+    var count = $("importCount");
+    count.textContent = n > 20 ? n + " ingredients: remove " + (n - 20) + " to get to 20" : n + (n === 1 ? " ingredient" : " ingredients");
+    count.className = "import-count" + (n > 20 ? " over" : "");
+  }
+
+  // The boxes are the truth once typed in; read them back before any change.
+  function readImportRows() {
+    var boxes = document.querySelectorAll(".imp-ing");
+    var out = [];
+    for (var i = 0; i < boxes.length; i++) out.push(clean(boxes[i].value, 60));
+    IMPORT.ingredients = out;
+  }
+
+  function removeImportRow(i) {
+    readImportRows();
+    IMPORT.ingredients.splice(i, 1);
+    drawImportRows();
+  }
+
+  function submitImportSave() {
+    if (!$("importSave") || $("importSave").disabled) return;
+    readImportRows();
+    var name = clean($("importName").value, 60);
+    if (!name) return dialogError("Give the meal a name.");
+    var ing = uniqueNames(IMPORT.ingredients);
+    if (ing.length > 20) return dialogError("A meal holds 20 ingredients. Remove " + (ing.length - 20) + ".");
+    if (!S.connected) return dialogError("No connection. Try again when you\u2019re back online.");
+    if (notReady("importSave", submitImportSave)) return;
+    var id = slug(name);
+    var existing = mealById(id);
+    // The same meal again adds what is new to it rather than making a twin.
+    var merged = existing ? uniqueNames((existing.ingredients || []).concat(ing)).slice(0, 20) : ing;
+    busy("importSave", true, "Saving\u2026");
+    var write = existing
+      ? ref("meals/" + id).update({ ingredients: merged })
+      : ref("meals/" + id).set({ name: name, active: true, createdAt: nowIso(), ingredients: merged });
+    write.then(function () {
+      closeSheet();
+      S.openMeals[id] = true;
+      render();
+      status(existing ? "Added to " + existing.name : "Added " + name, true);
+    }).catch(function (e) {
+      busy("importSave", false);
+      dialogError(failText(e));
+    });
   }
 
   /* ---------------- starting a family ---------------- */
@@ -5405,7 +5614,7 @@
 
   document.addEventListener("click", function (ev) {
     var t = ev.target.closest
-      ? ev.target.closest("[data-meal],[data-unpick],[data-plan],[data-keep],[data-dismiss],[data-rename],[data-seticon],[data-remove],[data-rmperson],[data-person],[data-expand],[data-addingr],[data-addingrgo],[data-ingpick],[data-savedfor],[data-saved],[data-rmingr],[data-pickstore],[data-storechange],[data-storepick],[data-accounts],[data-acctconnect],[data-acctsignin],[data-acctdrop],[data-sendto]")
+      ? ev.target.closest("[data-meal],[data-unpick],[data-plan],[data-keep],[data-dismiss],[data-rename],[data-seticon],[data-remove],[data-rmperson],[data-person],[data-expand],[data-addingr],[data-addingrgo],[data-ingpick],[data-savedfor],[data-saved],[data-rmingr],[data-pickstore],[data-storechange],[data-storepick],[data-accounts],[data-acctconnect],[data-acctsignin],[data-acctdrop],[data-sendto],[data-impx]")
       : null;
 
     if (t) {
@@ -5447,6 +5656,7 @@
       if (d.savedfor) return openSaved(d.savedfor);
       if (d.saved) return toggleSaved(d.saved);
       if (d.rmingr) return removeIngredient(d.rmingr, parseInt(d.i, 10));
+      if (d.impx != null) return removeImportRow(parseInt(d.impx, 10));
       if (d.pickstore) return chooseStore(parseInt(d.pickstore, 10));
       if (d.accounts) return openAccounts();
       if (d.acctconnect) return openConnect(d.acctconnect);
@@ -5461,7 +5671,7 @@
     var hit = ev.target.closest
       ? ev.target.closest("#whoBtn,#showAddName,#sheetBackdrop,#personAdd,#clearBtn,#refreshBtn,#updateBtn,#managerBtn,#managePinGo,#stopManagingBtn,#addBtn,#manageAddBtn,#tab-pick,#tab-shop,#tab-manage," +
           "#welcomeStart,#welcomeJoin,#startGo,#joinGo,#dlgCancel,#dlgClose,#inviteBtn,#shareInvite,#copyCode,#manageInvite,#manageNewCode,#newCodeGo,#leaveFamily,#leaveGo,#deleteFamily,#deleteGo,#starterBtn,#sharePlan,#shareBuy,#printBuy,#moveRetry,#moveJoin,#movedCopy," +
-          "#plusJoin,#plusLeave,#plusLeaveGo,#storeBuy,#storeFind,#storeCart,#storeShare,#storePrint,#storeSignIn,#storeSignInGo,#storeAdd")
+          "#plusJoin,#plusLeave,#plusLeaveGo,#storeBuy,#storeFind,#storeCart,#storeShare,#storePrint,#storeSignIn,#storeSignInGo,#storeAdd,#importBtn,#importGo,#importSave")
       : null;
     var id = hit ? hit.id : ev.target.id;
 
@@ -5524,6 +5734,9 @@
       mi.value = "";
       return;
     }
+    if (id === "importBtn") return openImport();
+    if (id === "importGo") return submitImport();
+    if (id === "importSave") return submitImportSave();
 
     if (id === "tab-pick" || id === "tab-shop" || id === "tab-manage") {
       selectTab(id.split("-")[1]);
@@ -5548,13 +5761,14 @@
     if (id === "deleteConfirm") { submitDelete(); }
     if (id === "managePin") { submitManagePin(); }
     if (id === "storeZip") { findStores(); }
+    if (id === "importName") { submitImportSave(); }
   });
 
   // The delete button arms only once the family's name has been typed.
   document.addEventListener("input", function (ev) {
     if (ev.target.id === "deleteConfirm") $("deleteGo").disabled = !deleteArmed();
     if (ev.target.id === "joinCode") formatCodeInput(ev.target);
-    if (ev.target.id === "joinCode" || ev.target.id === "startFamily" || ev.target.id === "startName" || ev.target.id === "storeZip") dialogError("");
+    if (ev.target.id === "joinCode" || ev.target.id === "startFamily" || ev.target.id === "startName" || ev.target.id === "storeZip" || ev.target.id === "importText" || ev.target.id === "importName") dialogError("");
     // Typing in an ingredient box narrows the family's ingredients under it.
     if (ev.target.dataset && ev.target.dataset.ingfor) fillIngredientPicks(ev.target.dataset.ingfor);
     if (ev.target.id === "savedFind") drawSaved();

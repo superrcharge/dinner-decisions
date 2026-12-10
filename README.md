@@ -78,6 +78,15 @@ Nothing extra is stored: the pantry is read from the family's meals, so every ph
 
 A meal holds up to 20 ingredients. That is roughly double a long recipe - it is a guardrail, not a target.
 
+**Import a recipe** - the button above **Add a meal** in Manage takes a link to a recipe, or the whole recipe pasted as text, and shows the name and the ingredients to check before **Add to the meal list** saves the meal with them.
+From a link, the server reads the page (`recipeFetch` in `functions/`, the reading itself in `functions/recipe.js`): nearly every recipe site carries a schema.org Recipe for the search engines, which has the name and the ingredient lines, and older pages mark them up as microdata, which is the second try.
+A page with neither says so, and the recipe can be pasted instead.
+Only https links to public websites are read, every redirect is checked the same way, a page is read for at most 10 seconds and 1.5 MB, and a family can read 40 pages a day; the page is not kept.
+From pasted text, the phone does the reading: the first line is the name unless it is a heading or an ingredient, and the ingredients are the lines under an "Ingredients" heading up to the directions, or failing a heading, the lines that start with an amount or a bullet.
+Either way the amount, the unit, the prep words and anything after a comma come off each line ("2 cups finely chopped white onion, divided" becomes "White onion"), so the same ingredient on two meals merges on the grocery list; the boxes are there because the guess is sometimes wrong.
+Importing a recipe that is already on the list adds what is new to that meal rather than making a twin.
+In the apps, reading a link needs the phone's App Check pass like Easy Mode does, so an app built without it (version 1.0) says to paste the text instead.
+
 **Shopping from it** - the **Shopping** tab shows a **To buy** list under the week's plan, built from whatever is locked in. It only appears for someone who has entered the Manage code, because they are the one doing the shopping. Everyone else sees the plan exactly as before.
 
 Ingredients needed by more than one meal are merged and the list says which meals they are for. Items only one meal needs are left unannotated, so the list stays short.
@@ -201,6 +210,7 @@ Every lookup needs keys the page must not hold, so they all run in Cloud Functio
 | `storeCallback` | where the store sends the shopper back; records the sign-in (a plain web address, not a callable) |
 | `storeSend` | adds the chosen products to the cart of one connected account |
 | `storeSignOut` | disconnects one account: deletes its tokens |
+| `recipeFetch` | reads the recipe out of a web page for Import a recipe (any member, no Easy Mode needed; 40 a day per family) |
 | `familyDeleted` | when a family is deleted, gives its spot back and removes its server-only records, store tokens and notification addresses included |
 | `votesChanged` | runs on every vote; when one completes the week, sends the [everyone-has-voted notification](#everyone-has-voted-notification). Not part of Easy Mode |
 
