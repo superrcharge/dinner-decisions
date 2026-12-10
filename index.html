@@ -3579,12 +3579,13 @@
   }
 
   function uniqueNames(list) {
-    // No prototype, so an ingredient called "constructor" is an ingredient.
-    var seen = Object.create(null);
+    // A list, not an object keyed by the text, so an ingredient called
+    // "constructor" is an ingredient; the lists here are 40 lines at most.
+    var seen = [];
     return list.filter(function (x) {
       var k = x.toLowerCase();
-      if (!x || seen[k]) return false;
-      seen[k] = true;
+      if (!x || seen.indexOf(k) !== -1) return false;
+      seen.push(k);
       return true;
     });
   }
