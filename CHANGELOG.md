@@ -8,7 +8,8 @@ This file is kept by hand: add to "Next" with every change a family would notice
 
 ## Next
 
-Nothing yet.
+### Changed
+- Easy Mode: the server keeps a running count of each family's store lookups and cart screens, so the owner can tell whether the feature gets used. Nothing new is collected about what is in a list or a cart.
 
 ## 1.2 - December 7, 2026
 
