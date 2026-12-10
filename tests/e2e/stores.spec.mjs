@@ -466,6 +466,21 @@ test("only the family's own phones can use its store accounts, and only with Eas
   expect(listed.accounts.map((a) => a.chain)).toContain("hart");
   expect((await stored(`households/${hid}/private/usage`)).fields.krogerStores.integerValue).toBe("3");
 
+  // The day's counts start over each day; the running totals and last day do not.
+  await put(`households/${hid}/private/usage`, {
+    day: { stringValue: "2026-01-01" }, krogerStores: { integerValue: "100" },
+    totals: { mapValue: { fields: { krogerStores: { integerValue: "500" }, walmart: { integerValue: "7" } } } },
+    last: { mapValue: { fields: { walmart: { stringValue: "2026-01-01" } } } }
+  });
+  await call(ana, "storeAccounts", { hid });
+  const use = (await stored(`households/${hid}/private/usage`)).fields;
+  expect(use.day.stringValue).toBe(today());
+  expect(use.krogerStores.integerValue).toBe("3");
+  expect(use.totals.mapValue.fields.krogerStores.integerValue).toBe("503");
+  expect(use.totals.mapValue.fields.walmart.integerValue).toBe("7");
+  expect(use.last.mapValue.fields.krogerStores.stringValue).toBe(today());
+  expect(use.last.mapValue.fields.walmart.stringValue).toBe("2026-01-01");
+
   // The family's own daily limit, and the whole app's, each stop with a plain reason.
   await put(`households/${hid}/private/usage`, { day: { stringValue: today() }, krogerProducts: { integerValue: "299" } });
   await ana.click("#tab-shop");

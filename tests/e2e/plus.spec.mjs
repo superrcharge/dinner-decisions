@@ -11,6 +11,12 @@ const searches = async () => (await (await fetch(FAKE)).json()).searches;
 const resetSearches = () => fetch(FAKE, { method: "POST" });
 
 const walmarts = (page) => page.locator(".store-pick", { hasText: "Walmart" });
+const today = () => new Date().toISOString().slice(0, 10);
+const tallies = async (hid) => {
+  const f = (await stored(`households/${hid}/private/usage`)).fields;
+  const t = f.totals.mapValue.fields;
+  return { walmart: Number(t.walmart.integerValue), walmartLists: Number(t.walmartLists.integerValue), last: f.last.mapValue.fields.walmart.stringValue };
+};
 
 test.beforeEach(async () => {
   await config({ cap: 10, hids: [] });
@@ -67,6 +73,9 @@ test("Easy Mode beta: turn it on, pick a Walmart, choose products, open the cart
   const choice = (await stored(`households/${hid}/stores/walmart`)).fields;
   expect(choice.provider.stringValue).toBe("walmart");
   expect(choice.storeId.stringValue).toBe("1234");
+  // The family's running totals, for the morning count: 5 Walmart lookups (the
+  // ZIP search and 4 products) on 1 list so far.
+  expect(await tallies(hid)).toEqual({ walmart: 5, walmartLists: 1, last: today() });
 
   // Change Onion to the second choice; leave Tortillas off.
   const onion = ana.locator('[data-storerow="onion"]');
@@ -110,6 +119,7 @@ test("Easy Mode beta: turn it on, pick a Walmart, choose products, open the cart
   await expect(onion.locator(".store-row .store-name")).toHaveText("Marketside Onion, Family Size");
   await expect(ana.locator(".store-fine")).toContainText("3 items go into your cart");
   expect(await searches()).toBe(2); // Tortillas and Unobtainium only
+  expect(await tallies(hid)).toEqual({ walmart: 7, walmartLists: 2, last: today() });
 
   // Change on a remembered product searches for other choices, keeping it first.
   await onion.locator("[data-storechange]").click();

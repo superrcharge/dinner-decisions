@@ -182,6 +182,11 @@ Disconnecting the account, leaving Easy Mode or deleting the family deletes it.
 A 20-item list is about 20 product calls, so that is roughly 400 lists a day.
 Each family is capped per day (300 product searches, 120 store lookups, 20 lists sent, 15 sign-ins started), and the app stops a little short of Kroger's own limits with a plain "try again tomorrow" (`config/krogerUsage`).
 
+**Who uses it** - the same document that counts the day (`households/<hid>/private/usage`) keeps running totals that never reset: `totals.walmart` (Walmart lookups: stores by ZIP code and products), `totals.walmartLists` (cart screens opened for Walmart, one per list), the Kroger kinds likewise, and `last.<kind>` (the day each last happened).
+The morning count reads them for every family in `config/plusBeta` and prints a Walmart line: lists, lookups and the last day, so a family that uses the feature stands apart from one that only joined.
+Whether the family went on to buy is not known to the app: the cart link opens on walmart.com, and only the affiliate account (Impact) reports orders.
+The most recent `updatedAt` among the family's `matches` is when it last opened a cart.
+
 ### Server functions
 
 Every lookup needs keys the page must not hold, so they all run in Cloud Functions (`functions/`), never on the phone:
@@ -510,7 +515,7 @@ Everything hangs off a household, so the app touches only two top-level collecti
 | `households/<hid>/stores` | the chain's short name (`hart`, `kroger`, `food4less`, `walmart`) | the store the family picked at that chain: `provider` and `storeId`. A Kroger-family store is kept as its id alone; a Walmart store also keeps `name`, `address`, `zip` |
 | `households/<hid>/links` | the chain's short name | `linked` and `since`, while the family is signed in to that store account. Members read them; **only the server writes them** |
 | `households/<hid>/private` | `store-<chain>` | that account's store tokens, encrypted (`box`). **Server only**: `private/` is closed to every phone |
-| `households/<hid>/private` | `usage` | the day's count of store calls. Server only |
+| `households/<hid>/private` | `usage` | the day's count of store calls, plus `totals` (each kind over all time) and `last` (the day each kind last happened). Server only |
 | `households/<hid>/notify` | the phone's anonymous id | `token` (the phone's notification address) and `allVoted: true`. Only that phone can read or write its own; nobody can list them |
 | `households/<hid>/private` | `notify` | `allVotedWeek`, the week already announced, so each week is announced once. Server only |
 | `households/<hid>/matches` | item key from the server | the Walmart product chosen for a list item: `itemId`, `name`, `price`, `image` (https from Walmart's image servers only). Never written for a Kroger-family store |
