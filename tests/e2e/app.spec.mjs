@@ -594,6 +594,16 @@ test("in the Android app, the switch in Manage keeps the phone's own address, an
   noErrors(ana, ben);
 });
 
+test("inside the app, How it works has no item about installing it", async ({ browser }) => {
+  const ana = await appPhone(browser, { platform: "ios" });
+  await ana.click("#helpBtn");
+  await expect(ana.locator("#dialog .dialog-title")).toHaveText("How it works");
+  await expect(ana.locator(".help-head")).toHaveCount(6);
+  await expect(ana.locator(".help-head", { hasText: "Get the app" })).toHaveCount(0);
+  await ana.click("#dlgCancel");
+  noErrors(ana);
+});
+
 test("in the iPhone app, the same switch works, and there is no channel to make", async ({ browser }) => {
   const ana = await appPhone(browser, { platform: "ios", pushToken: APP_TOKEN });
   await startFamily(ana, "The Riveras", "Ana");

@@ -92,6 +92,9 @@ test("the ? explains the app, before and after joining a family", async ({ brows
   await ana.click("#helpBtn");
   await expect(ana.locator(".help-head").first()).toHaveText("Add your family");
   await expect(ana.locator(".help-head")).toHaveCount(7);
+  // The website's last item points at the store apps, both links in it.
+  await expect(ana.locator(".help-head").last()).toHaveText("Get the app");
+  await expect(ana.locator(".help-item").last().locator("a")).toHaveCount(2);
   await ana.click("#dlgClose");
   await expect(ana.locator("#dialog")).toHaveCount(0);
 
