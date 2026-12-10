@@ -41,6 +41,7 @@ import { defineSecret, defineString } from "firebase-functions/params";
 import { walmartClient, DEFAULT_BASE as WALMART_DEFAULT_BASE } from "./walmart.js";
 import { krogerClient, KROGER_CALLS, searchTerm, cartUrl, pkce, KrogerError, KROGER_FAMILY, DEFAULT_BASE as KROGER_DEFAULT_BASE } from "./kroger.js";
 import { seal, open } from "./tokenbox.js";
+import { fetchPage, parseRecipe, RecipeError } from "./recipe.js";
 import { everyoneVoted, currentWeek, newWeek, tokenOk, allVotedMessage, pushMessage, deadToken, MAX_PEOPLE } from "./notify.js";
 import { shoppingList, productList, ListError } from "./lists.js";
 
@@ -58,6 +59,9 @@ const WALMART_CONSUMER_ID = defineSecret("WALMART_CONSUMER_ID");
 const WALMART_PRIVATE_KEY = defineSecret("WALMART_PRIVATE_KEY");
 const WALMART_KEY_VERSION = defineString("WALMART_KEY_VERSION", { default: "1" });
 const WALMART_BASE = defineString("WALMART_BASE", { default: WALMART_DEFAULT_BASE });
+// Emulator only (functions/.env.local): lets Import a recipe read the tests'
+// pretend recipe site on 127.0.0.1, which the live server never does.
+const RECIPE_LOCAL = defineString("RECIPE_LOCAL", { default: "0" });
 
 const KROGER_CLIENT_ID = defineSecret("KROGER_CLIENT_ID");
 const KROGER_CLIENT_SECRET = defineSecret("KROGER_CLIENT_SECRET");
@@ -87,7 +91,8 @@ const FAMILY_DAILY = {
   krogerProducts: 300, // product searches
   krogerStores: 240,   // Kroger store calls (two per lookup): ZIP lookups, and a store's details each time it is shown, matched at or sent to
   krogerCart: 20,      // lists sent to a cart
-  krogerSignIn: 15     // sign-ins started
+  krogerSignIn: 15,    // sign-ins started
+  recipe: 40           // recipe pages read for Import a recipe
 };
 // Kroger allows the whole app 10,000 product calls, 1,600 store calls and
 // 5,000 cart calls a day. The app stops a little short of each, with a plain
@@ -132,7 +137,9 @@ async function spend(hid, kind, n, shared) {
     if (used + n > FAMILY_DAILY[kind]) {
       throw new HttpsError("resource-exhausted", kind === "walmart"
         ? "That is a lot of Walmart lookups for one day. Try again tomorrow."
-        : "That is a lot of store lookups for one day. Try again tomorrow.");
+        : kind === "recipe"
+          ? "That is a lot of recipes for one day. Try again tomorrow."
+          : "That is a lot of store lookups for one day. Try again tomorrow.");
     }
     if (all) {
       const g = b.exists && b.get("day") === day ? b.data() : {};
@@ -739,6 +746,26 @@ export const storeSend = onCall({ ...CALL, secrets: KROGER_SECRETS }, async (req
     }
   }
   throw needsSignIn();
+});
+
+// Import a recipe: reads the recipe out of a web page for a member of the
+// family (any member: the page shows Import only with Manage unlocked, and
+// the meal itself is written by the phone under the ordinary rules). The
+// address checks and the size and time caps are in recipe.js; here the page
+// is read at most 40 times a day per family, and nothing about it is kept.
+export const recipeFetch = onCall({ ...CALL, timeoutSeconds: 30 }, async (req) => {
+  const hid = await member(req);
+  await spend(hid, "recipe", 1);
+  try {
+    const { html } = await fetchPage(req.data && req.data.url, { allowLocal: RECIPE_LOCAL.value() === "1" });
+    const recipe = parseRecipe(html);
+    if (!recipe) throw new RecipeError("invalid-argument", "No recipe found on that page. Paste the recipe text instead.");
+    return recipe;
+  } catch (e) {
+    if (e instanceof RecipeError) throw new HttpsError(e.code, e.message);
+    logger.warn("recipe fetch failed", { message: String(e && e.message) });
+    throw new HttpsError("unavailable", "That website did not answer.");
+  }
 });
 
 // Disconnects one store account: its tokens are deleted. The page removes

@@ -36,6 +36,12 @@ export default defineConfig({
       command: "node tests/fake-kroger.mjs 5198",
       url: "http://127.0.0.1:5198/_calls",
       reuseExistingServer: true
+    },
+    {
+      // The pretend recipe website that Import a recipe reads.
+      command: "node tests/fake-recipes.mjs 5197",
+      url: "http://127.0.0.1:5197/_calls",
+      reuseExistingServer: true
     }
   ]
 });
