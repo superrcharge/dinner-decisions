@@ -87,7 +87,8 @@ const FAMILY_DAILY = {
   krogerProducts: 300, // product searches
   krogerStores: 240,   // Kroger store calls (two per lookup): ZIP lookups, and a store's details each time it is shown, matched at or sent to
   krogerCart: 20,      // lists sent to a cart
-  krogerSignIn: 15     // sign-ins started
+  krogerSignIn: 15,    // sign-ins started
+  walmartLists: 0      // no limit: lists matched to Walmart, one per cart screen (tallied only)
 };
 // Kroger allows the whole app 10,000 product calls, 1,600 store calls and
 // 5,000 cart calls a day. The app stops a little short of each, with a plain
@@ -119,7 +120,10 @@ async function plus(hid) {
 }
 
 // Counts n calls of one kind against the family's daily allowance, and for
-// Kroger against the whole app's (shared names which), or refuses.
+// Kroger against the whole app's (shared names which), or refuses. The
+// family's document also keeps, across the day's reset, a running total of
+// each kind and the last day it happened (totals, last): that is how the
+// morning count tells a family that uses Walmart from one that only joined.
 async function spend(hid, kind, n, shared) {
   if (!n) return;
   const mine = db.doc(`households/${hid}/private/usage`);
@@ -127,9 +131,11 @@ async function spend(hid, kind, n, shared) {
   await db.runTransaction(async (tx) => {
     const [a, b] = await Promise.all([tx.get(mine), all ? tx.get(all) : null]);
     const day = today();
-    const d = a.exists && a.get("day") === day ? a.data() : {};
+    const prev = a.exists ? a.data() : {};
+    const d = prev.day === day ? prev : { totals: prev.totals || {}, last: prev.last || {} };
     const used = Number(d[kind]) || 0;
-    if (used + n > FAMILY_DAILY[kind]) {
+    const limit = FAMILY_DAILY[kind];
+    if (limit && used + n > limit) {
       throw new HttpsError("resource-exhausted", kind === "walmart"
         ? "That is a lot of Walmart lookups for one day. Try again tomorrow."
         : "That is a lot of store lookups for one day. Try again tomorrow.");
@@ -143,7 +149,9 @@ async function spend(hid, kind, n, shared) {
       }
       tx.set(all, { ...g, day, [shared]: total + n });
     }
-    tx.set(mine, { ...d, day, [kind]: used + n });
+    const totals = { ...(d.totals || {}), [kind]: (Number(d.totals && d.totals[kind]) || 0) + n };
+    const last = { ...(d.last || {}), [kind]: day };
+    tx.set(mine, { ...d, day, [kind]: used + n, totals, last });
   });
 }
 
@@ -472,6 +480,7 @@ async function walmartMatch(hid, store, items, refresh) {
     snaps.forEach((s, n) => { if (s.exists) remembered[items[n].key] = s.data(); });
   }
   const toSearch = items.filter((i) => !remembered[i.key]);
+  await spend(hid, "walmartLists", 1);
   await spend(hid, "walmart", toSearch.length);
   const client = toSearch.length ? walmart() : null;
   const found = await searchAll(toSearch, async (name) => (await client.search(name, 5)).map((p) => ({ id: p.itemId, name: p.name, size: "", price: p.price, image: p.image })), "walmart");
