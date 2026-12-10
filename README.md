@@ -82,6 +82,13 @@ A meal holds up to 20 ingredients. That is roughly double a long recipe - it is 
 From a link, the server reads the page (`recipeFetch` in `functions/`, the reading itself in `functions/recipe.js`): nearly every recipe site carries a schema.org Recipe for the search engines, which has the name and the ingredient lines, and older pages mark them up as microdata, which is the second try.
 A page with neither says so, and the recipe can be pasted instead.
 Only https links to public websites are read, every redirect is checked the same way, a page is read for at most 10 seconds and 1.5 MB, and a family can read 40 pages a day; the page is not kept.
+
+**Share a meal** - the share icon on a meal's row in Manage sends the meal, its ingredients listed, with a link that carries them after the `#`, so they never reach a server.
+Opened on another phone, the link shows the meal on the same check screen as an import ("Add this meal?") once that phone's family and its meals are here; someone without a family joins or starts one first and then sees it.
+Inside the apps the link points at the website, as invites do, and a phone with the app opens it there.
+A link that is not one of ours, or one that someone made up, can only put words in the boxes: the name and each ingredient are cut to what the rules allow and shown escaped like everything else.
+
+The other two row buttons are icons too: the pencil renames the meal and the red X removes it, each with a spoken label for a screen reader. **Emoji** stays a word.
 From pasted text, the phone does the reading: the first line is the name unless it is a heading or an ingredient, and the ingredients are the lines under an "Ingredients" heading up to the directions, or failing a heading, the lines that start with an amount or a bullet.
 Either way the amount, the unit, the prep words and anything after a comma come off each line ("2 cups finely chopped white onion, divided" becomes "White onion"), so the same ingredient on two meals merges on the grocery list; the boxes are there because the guess is sometimes wrong.
 Importing a recipe that is already on the list adds what is new to that meal rather than making a twin.
@@ -316,11 +323,11 @@ Icons aren't stored and aren't looked up - they're worked out in the browser fro
 
 1. A keyword table maps names to glyphs, most specific first, so *Chicken Alfredo* matches `alfredo` (🍝) before it reaches `chicken` (🍗).
 2. Anything unmatched falls back to a neutral 🍴.
-3. **Manage → Icon** overrides it: paste any emoji and it's written to that meal's `icon` field, which wins over the matcher and reaches every phone in about a second.
+3. **Manage → Emoji** overrides it: paste any emoji and it's written to that meal's `icon` field, which wins over the matcher and reaches every phone in about a second.
 
 The override is the normal way to fix a glyph - it needs no code change and no deploy. Editing the keyword table only makes sense for a whole category that keeps recurring.
 
-The Icon button appears on meals in the master list, not on pending suggestions, so *Keep* one first and then set its icon.
+The Emoji button appears on meals in the master list, not on pending suggestions, so *Keep* one first and then set its icon.
 
 ## Legal pages, deletion requests and search
 

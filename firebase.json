@@ -63,7 +63,7 @@
           },
           {
             "key": "Content-Security-Policy-Report-Only",
-            "value": "default-src 'self'; script-src 'self' https://www.gstatic.com https://apis.google.com https://www.google.com 'sha256-N6yp/FBgb1zInMP32zf6mo4I2sP27kjAbLnIBSb7Dqs='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https://*.walmartimages.com https://www.kroger.com https://www.google.com; connect-src 'self' https://*.googleapis.com https://apis.google.com https://us-central1-dinner-decisions-6af97.cloudfunctions.net https://www.google.com https://www.gstatic.com; frame-src https://dinner-decisions-6af97.firebaseapp.com https://www.google.com https://recaptcha.google.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+            "value": "default-src 'self'; script-src 'self' https://www.gstatic.com https://apis.google.com https://www.google.com 'sha256-JvYSj8/6kx8Rim6tJpnV6pTs2BN2ZkPj5wIRa2ZnrGw='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https://*.walmartimages.com https://www.kroger.com https://www.google.com; connect-src 'self' https://*.googleapis.com https://apis.google.com https://us-central1-dinner-decisions-6af97.cloudfunctions.net https://www.google.com https://www.gstatic.com; frame-src https://dinner-decisions-6af97.firebaseapp.com https://www.google.com https://recaptcha.google.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
           }
         ]
       }
