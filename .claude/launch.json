@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "local-site",
+      "runtimeExecutable": "mise",
+      "runtimeArgs": ["x", "--", "npx", "firebase", "emulators:exec", "--only", "auth,firestore,functions", "--project", "demo-dinner-decisions", "node tests/serve.mjs 5180 & node tests/fake-recipes.mjs 5197 & wait"],
+      "port": 5180
+    }
+  ]
+}

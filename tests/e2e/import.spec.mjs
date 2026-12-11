@@ -140,6 +140,19 @@ test("share a meal: the row's icon copies a link, and another family opening it 
   await expect(row.locator('[aria-label="Rename Pad Thai"] svg')).toBeVisible();
   await expect(row.locator('[aria-label="Remove Pad Thai"] svg')).toBeVisible();
 
+  // The X asks first; Cancel keeps the meal, Remove takes it off the list.
+  await ana.click('[aria-label="Remove Pad Thai"]');
+  await expect(ana.locator("#dialog .dialog-title")).toHaveText("Remove Pad Thai?");
+  await ana.click("#dlgCancel");
+  await expect(row).toBeVisible();
+  await ana.click('[aria-label="Remove Pad Thai"]');
+  await ana.click("#removeMealGo");
+  await expect(ana.locator("#dialog")).toHaveCount(0);
+  await expect(ana.locator("#mealRows .row", { hasText: "Pad Thai" })).toHaveCount(0);
+  await importFrom(ana, "Pad Thai\n- 8 oz rice noodles\n- 2 eggs\n- 1 cup bean sprouts\n- 3 tbsp peanuts, chopped");
+  await ana.click("#importSave");
+  await expect(ana.locator("#dialog")).toHaveCount(0);
+
   // Chromium here has no share sheet, so the link is copied and the icon ticks.
   await ana.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await ana.click('[aria-label="Share Pad Thai"]');
