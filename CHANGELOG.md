@@ -10,6 +10,7 @@ This file is kept by hand: add to "Next" with every change a family would notice
 
 ### Added
 - Import a recipe: in Manage, above Add a meal. Paste a link or the whole recipe, check the name and the ingredients, and the meal is added with them.
+- Import a recipe reads amounts given in two units ("175g/6 oz") and notes in brackets inside brackets, so those lines come out as plain ingredients.
 - Share a meal: the share icon on a meal's row in Manage sends the meal and its ingredients as a link. Opened on another phone, it shows the meal to check and add to that family's list.
 
 ### Changed
