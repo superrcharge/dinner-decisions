@@ -125,6 +125,24 @@ test("pasted text: the name, the ingredients under the heading, and no more than
   noErrors(ana);
 });
 
+// Lines the way a real site writes them (recipetineats.com, Dec 11, 2026):
+// the amount in two units, and notes in brackets inside brackets.
+test("pasted lines with two units and nested notes come out as plain ingredients", async ({ browser }) => {
+  const { ana } = await managing(browser);
+  await importFrom(ana, [
+    "Carbonara",
+    "175g/6 oz guanciale (pancetta or block bacon), ( weight after skin removed (Note 1))",
+    "2 large eggs ((Note 2))",
+    "100g/3.5 oz parmigiano reggiano (, finely shredded (or pecorino romano, sub parmesan, Note 3))",
+    "1 tbsp cooking/kosher salt ((for cooking pasta))",
+    "1 cup / 250 ml whole milk",
+    "1 garlic clove (, finely minced (optional, Note 4))"
+  ].join("\n"));
+  await expect(ana.locator("#importName")).toHaveValue("Carbonara");
+  expect(await values(ana)).toEqual(["Guanciale", "Eggs", "Parmigiano reggiano", "Cooking/kosher salt", "Whole milk", "Garlic clove"]);
+  noErrors(ana);
+});
+
 // Sharing a meal: the share icon on the row sends a link that carries the
 // meal after the #. On a phone with no share sheet the link is copied, and
 // another family's phone opening it gets the same check screen.
