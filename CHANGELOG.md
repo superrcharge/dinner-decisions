@@ -10,9 +10,11 @@ This file is kept by hand: add to "Next" with every change a family would notice
 
 ### Added
 - Import a recipe: in Manage, above Add a meal. Paste a link or the whole recipe, check the name and the ingredients, and the meal is added with them.
+- Share a meal: the share icon on a meal's row in Manage sends the meal and its ingredients as a link. Opened on another phone, it shows the meal to check and add to that family's list.
 
 ### Changed
 - How it works: the "Make it feel like an app" item is gone. On the website it is now "Get the app", with the App Store and Google Play links; inside the apps there is nothing to install.
+- Manage: the meal row's Icon button is now called Emoji, Rename is a pencil, Remove is a red X, and a Share icon sits beside them.
 - Manage: the small print after Invite code, Manage code, Easy Mode and Store accounts sits a little apart from the name, and a plain note is in the page's own font.
 - Easy Mode: the server keeps a running count of each family's store lookups and cart screens, so the owner can tell whether the feature gets used. Nothing new is collected about what is in a list or a cart.
 

@@ -124,3 +124,60 @@ test("pasted text: the name, the ingredients under the heading, and no more than
   await expect.poll(async () => listValues((await stored(`households/${hid}/meals/onion-omelette`)).fields.ingredients)).toEqual(["Onion", "Eggs"]);
   noErrors(ana);
 });
+
+// Sharing a meal: the share icon on the row sends a link that carries the
+// meal after the #. On a phone with no share sheet the link is copied, and
+// another family's phone opening it gets the same check screen.
+test("share a meal: the row's icon copies a link, and another family opening it gets the meal to check and add", async ({ browser }) => {
+  const { ana } = await managing(browser);
+  await importFrom(ana, "Pad Thai\n- 8 oz rice noodles\n- 2 eggs\n- 1 cup bean sprouts\n- 3 tbsp peanuts, chopped");
+  await ana.click("#importSave");
+  await expect(ana.locator("#dialog")).toHaveCount(0);
+
+  // The row's buttons: Emoji in words, the rest icons with spoken labels.
+  const row = ana.locator("#mealRows .row", { hasText: "Pad Thai" });
+  await expect(row.locator("[data-seticon]")).toHaveText("Emoji");
+  await expect(row.locator('[aria-label="Rename Pad Thai"] svg')).toBeVisible();
+  await expect(row.locator('[aria-label="Remove Pad Thai"] svg')).toBeVisible();
+
+  // Chromium here has no share sheet, so the link is copied and the icon ticks.
+  await ana.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await ana.click('[aria-label="Share Pad Thai"]');
+  await expect(ana.locator('[aria-label="Share Pad Thai"]')).toHaveAttribute("title", "Copied");
+  const copied = await ana.evaluate(() => navigator.clipboard.readText());
+  expect(copied).toContain("Pad Thai: Rice noodles, Eggs, Bean sprouts, Peanuts");
+  const link = copied.split("\n").pop();
+  expect(link).toMatch(/^http:\/\/127\.0\.0\.1:5180\/index\.html\?emu=1#meal=[A-Za-z0-9_-]+$/);
+
+  // Another family opens it: nothing until they have a family, then the meal.
+  const ben = await phone(browser, { url: link.replace("http://127.0.0.1:5180", "") });
+  await expect(ben.locator("#welcomeStart")).toBeVisible();
+  await expect(ben.locator("#dialog")).toHaveCount(0);
+  await startFamily(ben, "The Parks", "Ben");
+  const hid = await ben.evaluate(() => localStorage.getItem("dinner.householdId"));
+  await expect(ben.locator("#dialog .dialog-title")).toHaveText("Add this meal?");
+  await expect(ben.locator("#importName")).toHaveValue("Pad Thai");
+  expect(await values(ben)).toEqual(["Rice noodles", "Eggs", "Bean sprouts", "Peanuts"]);
+  await ben.click("#importSave");
+  await expect(ben.locator("#dialog")).toHaveCount(0);
+  await expect.poll(async () => listValues((await stored(`households/${hid}/meals/pad-thai`)).fields.ingredients))
+    .toEqual(["Rice noodles", "Eggs", "Bean sprouts", "Peanuts"]);
+  // The link is gone from the address bar, so a reload does not offer it again.
+  expect(await ben.evaluate(() => location.hash)).toBe("");
+
+  // A made-up link puts at most words in the boxes; junk is ignored.
+  const junk = Buffer.from(JSON.stringify({ n: "<b>Bad</b>", i: ["x".repeat(80), 5, ""] })).toString("base64url");
+  // (A hash alone does not reload the page, so reload to start it over.)
+  await ben.goto(`/index.html?emu=1#meal=${junk}`);
+  await ben.reload();
+  await expect(ben.locator("#dialog .dialog-title")).toHaveText("Add this meal?");
+  await expect(ben.locator("#importName")).toHaveValue("<b>Bad</b>");
+  expect(await values(ben)).toEqual(["x".repeat(60)]);
+  await ben.click("#dlgClose");
+  await ben.goto("/index.html?emu=1#meal=not-base64-at-all!!");
+  await ben.reload();
+  await ben.click("#tab-manage");
+  await expect(ben.locator("#mealRows .row-tap", { hasText: "Pad Thai" })).toBeVisible();
+  await expect(ben.locator("#dialog")).toHaveCount(0);
+  noErrors(ana, ben);
+});
