@@ -14,7 +14,7 @@ This file is kept by hand: add to "Next" with every change a family would notice
 
 ### Changed
 - How it works: the "Make it feel like an app" item is gone. On the website it is now "Get the app", with the App Store and Google Play links; inside the apps there is nothing to install.
-- Manage: the meal row's Icon button is now called Emoji, Rename is a pencil, Remove is a red X, and a Share icon sits beside them.
+- Manage: the meal row's Icon button is now called Emoji, Rename is a pencil, Remove is a red X that asks before the meal goes, and a Share icon sits beside them.
 - Manage: the small print after Invite code, Manage code, Easy Mode and Store accounts sits a little apart from the name, and a plain note is in the page's own font.
 - Easy Mode: the server keeps a running count of each family's store lookups and cart screens, so the owner can tell whether the feature gets used. Nothing new is collected about what is in a list or a cart.
 

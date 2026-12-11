@@ -71,6 +71,7 @@
     --accent-ink: #FFFFFF;
     --warm: #B76D14;
     --warm-wash: #F7EBD9;
+    --red: #B3261E;
     --shadow: 0 1px 2px rgba(23, 32, 26, .06), 0 6px 16px -10px rgba(23, 32, 26, .18);
 
     --display: "Fraunces", Georgia, "Times New Roman", serif;
@@ -96,6 +97,7 @@
       --accent-ink: #0D1710;
       --warm: #E0A44E;
       --warm-wash: #2C2618;
+      --red: #EF7A72;
       --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 6px 16px -10px rgba(0, 0, 0, .6);
     }
   }
@@ -114,6 +116,7 @@
     --accent-ink: #0D1710;
     --warm: #E0A44E;
     --warm-wash: #2C2618;
+    --red: #EF7A72;
     --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 6px 16px -10px rgba(0, 0, 0, .6);
   }
 
@@ -718,7 +721,9 @@
   }
 
   .btn-tiny.row-ico svg { width: 14px; height: 14px; }
-  .btn-tiny.row-ico.btn-danger:hover:not([disabled]) { background: var(--warm); color: var(--surface); }
+  /* The X is red, not the amber the other danger buttons wear (Mike, Dec 11, 2026). */
+  .btn-tiny.row-ico.btn-danger { color: var(--red); border-color: var(--red); }
+  .btn-tiny.row-ico.btn-danger:hover:not([disabled]) { background: var(--red); color: var(--surface); }
 
   /* ---------- tally ---------- */
 
@@ -2350,8 +2355,33 @@
     ref("suggestions/" + s.id).delete().catch(function (e) { console.warn("dismiss failed", e); });
   }
 
+  // Asked first (Mike, Dec 11, 2026): the X is small and sits beside Share,
+  // and a meal's ingredients go with it.
   function removeMeal(m) {
-    ref("meals/" + m.id).delete().catch(function (e) { console.warn("remove failed", e); });
+    S.removingMealId = m.id;
+    openDialog("Remove meal",
+      '<h2 class="dialog-title">Remove ' + esc(m.name) + "?</h2>" +
+      '<div class="menu-note">This takes the meal and its ingredients off the list on every phone. ' +
+      "It cannot be undone.</div>" +
+      '<div class="menu-stack"><button class="btn btn-danger" id="removeMealGo" type="button">Remove</button></div>' +
+      errorLine() + cancelRow());
+  }
+
+  function submitRemoveMeal() {
+    var m = mealById(S.removingMealId);
+    if (!m || !$("removeMealGo") || $("removeMealGo").disabled) return;
+    if (!S.connected) return dialogError("No connection. Try again when you\u2019re back online.");
+    if (notReady("removeMealGo", submitRemoveMeal)) return;
+    busy("removeMealGo", true, "Removing\u2026");
+    withTimeout(ref("meals/" + m.id).delete()).then(function () {
+      S.removingMealId = null;
+      closeSheet();
+      status("Removed " + m.name, true);
+    }).catch(function (e) {
+      console.warn("remove failed", e);
+      busy("removeMealGo", false);
+      dialogError(failText(e));
+    });
   }
 
   function setIcon(m) {
@@ -2406,6 +2436,7 @@
       return;
     }
     copyText(text + "\n" + link).then(function () {
+      status("Link copied. Paste it to whoever wants the meal.", true);
       if (!btn) return;
       btn.innerHTML = ICON_CHECK;
       btn.title = "Copied";
@@ -5759,7 +5790,7 @@
     // Clicks can land on a child span, so resolve the owning control.
     var hit = ev.target.closest
       ? ev.target.closest("#whoBtn,#showAddName,#sheetBackdrop,#personAdd,#clearBtn,#refreshBtn,#updateBtn,#managerBtn,#managePinGo,#stopManagingBtn,#addBtn,#manageAddBtn,#tab-pick,#tab-shop,#tab-manage," +
-          "#welcomeStart,#welcomeJoin,#startGo,#joinGo,#dlgCancel,#dlgClose,#inviteBtn,#shareInvite,#copyCode,#manageInvite,#manageNewCode,#newCodeGo,#leaveFamily,#leaveGo,#deleteFamily,#deleteGo,#starterBtn,#sharePlan,#shareBuy,#printBuy,#moveRetry,#moveJoin,#movedCopy," +
+          "#welcomeStart,#welcomeJoin,#startGo,#joinGo,#dlgCancel,#dlgClose,#inviteBtn,#shareInvite,#copyCode,#manageInvite,#manageNewCode,#newCodeGo,#leaveFamily,#leaveGo,#removeMealGo,#deleteFamily,#deleteGo,#starterBtn,#sharePlan,#shareBuy,#printBuy,#moveRetry,#moveJoin,#movedCopy," +
           "#plusJoin,#plusLeave,#plusLeaveGo,#storeBuy,#storeFind,#storeCart,#storeShare,#storePrint,#storeSignIn,#storeSignInGo,#storeAdd,#importBtn,#importGo,#importSave")
       : null;
     var id = hit ? hit.id : ev.target.id;
@@ -5799,6 +5830,7 @@
     if (id === "newCodeGo") return submitNewCode();
     if (id === "leaveFamily") return openLeave();
     if (id === "leaveGo") return submitLeave();
+    if (id === "removeMealGo") return submitRemoveMeal();
     if (id === "deleteFamily") return openDelete();
     if (id === "deleteGo") return submitDelete();
     if (id === "starterBtn") return addStarters();
