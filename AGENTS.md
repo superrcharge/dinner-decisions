@@ -23,9 +23,11 @@ A change is not done until all three versions have it: the website, the iPhone a
 3. Move the "## Next" entries in `CHANGELOG.md` under the new version's heading (CI: the version must have a section).
 4. Write that version's store notes in `store/listing.md`, the same words for both stores.
 5. Android: `mise run android-release`, upload `build/DinnerDecisions-release.aab` to the Production track with those notes. iPhone: on the Mac, `mise run ios-release`.
-6. The final "send for review" in each store is the owner's click.
+6. In each store, make the new version page with those notes, attach the build, and send it for review.
 
 Nothing a live family would see is published without the owner's go.
+Since Dec 12, 2026 that go is one word: when the owner says to release, the agent does every step above itself, the deploys, both builds, both store pages and both "send for review" clicks included, and stops only for a sign-in, a code sent to a phone, a payment or a new terms screen.
+What the agent cannot reach it hands back with the exact commands: today that is the Android upload key, which lives only on the PC (store/README.md, "Release signing").
 
 ## What runs automatically
 
