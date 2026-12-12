@@ -366,6 +366,15 @@ Firebase Authentication's own "Authorized domains" list (Authentication, Setting
   The reviewer family (The Millers) was not joined from his phone.
 - Google Play now lists Android 17 (API 37). Capacitor 8 targets API 36, which Play accepts for new apps until its next yearly deadline (normally August).
 
+## 1.3 release (Dec 12, 2026)
+
+Website and server functions deployed from this Mac on Dec 12, 2026 (`recipeFetch` is new); `mise run live-check` passed, and the Apple link file now claims `#meal=`.
+iPhone 1.3 build 1 uploaded the same day with `mise run ios-release`; the 1.3 version page, notes and build were filled in by the agent through Mike's signed-in Chrome tab (Chrome's View, Developer, "Allow JavaScript from Apple Events" must be on), and Mike clicked Add for Review: "Waiting for Review" the same evening.
+From now on the review clicks are the agent's too, on Mike's word (AGENTS.md, "Every release").
+To build the Android bundle from this Mac as well, copy `upload-keystore.p12` and `keystore.properties` from the NAS folder "Dinner Decisions\\App Signing" to `~/.dinner-decisions/play-upload/` here.
+The Firebase CLI on this Mac is signed in since that day; the Android upload key is still only on the PC, so the Android bundle is built there.
+`functions/.env` now spells out `RECIPE_LOCAL=0`, because a deploy with nobody at the keyboard stops to ask for any setting it is not given.
+
 ## Planned for 1.4: share a recipe page into the app
 
 Decided Dec 12, 2026, to start once 1.3 is live in both stores.
