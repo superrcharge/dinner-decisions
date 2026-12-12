@@ -8,7 +8,7 @@ On a phone with the app, tapping it should open the app at the join screen; on a
 | Part | Where | Status |
 |---|---|---|
 | Android claims `https://dinnerdecisions.app/` (the home page only, so privacy and other pages stay in the browser) | `android/app/src/main/AndroidManifest.xml`, `autoVerify` intent filter | Done, tested on the emulator |
-| iPhone claims `dinnerdecisions.app`, invite links only (`#join=`) | `ios/App/App/App.entitlements` and the file below | Done, not yet built on a Mac |
+| iPhone claims `dinnerdecisions.app`, invite links (`#join=`) and shared meal links (`#meal=`) only | `ios/App/App/App.entitlements` and the file below | Done, not yet built on a Mac |
 | The page opens the join screen for the link, from cold or while open, once | `openAppLink` in `index.html` | Done, tested |
 | The two files Apple and Google check on the website | Written by `scripts/build-site.mjs` from `store/app-links.json` | Done: Team ID and the Play fingerprints filled, and the website published, Dec 5, 2026; both files checked live. On Dec 7, 2026 Play showed a second, "quantum-ready" app signing key in use (classical `48:65:...:BE:89` and post-quantum `E4:E1:...:6B:FA`), with the Dec 5 key `0C:AB:...:95:94` listed under Previous app signing keys; all three app signing keys and the upload key are now in the file |
 

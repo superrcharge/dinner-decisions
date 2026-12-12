@@ -35,7 +35,7 @@ test("with no IDs yet, the site serves no app-link files", () => {
 test("with the IDs, the site serves both files for app.dinnerdecisions", () => {
   buildSite({ appleTeamId: "ABCDE12345", androidCertSha256: [FINGERPRINT] });
   const apple = JSON.parse(readFileSync("dist/.well-known/apple-app-site-association", "utf8"));
-  assert.deepEqual(apple.applinks.details, [{ appIDs: ["ABCDE12345.app.dinnerdecisions"], components: [{ "/": "/", "#": "join=*" }] }]);
+  assert.deepEqual(apple.applinks.details, [{ appIDs: ["ABCDE12345.app.dinnerdecisions"], components: [{ "/": "/", "#": "join=*" }, { "/": "/", "#": "meal=*" }] }]);
   const google = JSON.parse(readFileSync("dist/.well-known/assetlinks.json", "utf8"));
   assert.deepEqual(google, [{
     relation: ["delegate_permission/common.handle_all_urls"],
