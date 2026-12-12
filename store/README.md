@@ -87,7 +87,7 @@ Apple's "approved for distribution" mail arrived in the mikecharge10 inbox, App 
 Earlier the same day: build 1 was processed by Apple within minutes of the upload ("Ready to Submit", no export compliance question asked), selected on the version page and saved; the review note and contact were filled in and saved.
 Version release was Apple's default, automatic, so nothing had to be clicked after approval.
 Still to do: delete The Millers from the reviewer profile on the PC and start a new family for the next review (see "The reviewer family").
-The next version goes the same way: `DD_BUILD_NUMBER=2 mise run ios-release`, select the build on a new version page, send it for review.
+The next version goes the same way: `mise run ios-release` (a second upload of the same version needs `DD_BUILD_NUMBER=2`), select the build on a new version page, send it for review.
 
 ### TestFlight
 
@@ -157,7 +157,7 @@ This section is what the apps need for it and what is left.
 | The server's message | `functions/notify.js`, `pushMessage` | One message with a browser part, an Android part and an iPhone part; a tap opens the app |
 | Android | `google-services.json`, and in `AndroidManifest.xml` the pot icon, the app's green and the channel "Everyone has voted" | Builds on the PC. On the Android emulator on Dec 7, 2026, Turn On in the real app got a real address from Cloud Messaging and saved it, and Android listed the channel (`mise run android-test`) |
 | iPhone | `GoogleService-Info.plist` (listed in the Xcode project), the `aps-environment` entitlement, two methods in `AppDelegate.swift` | Written on the PC, where an iPhone app cannot be built; not built yet |
-| Versions | Android `versionCode 3`, `versionName "1.2"`; iPhone `MARKETING_VERSION = 1.2`, build 1. Both apps keep the same version number; 1.2 adds the Dec 7 security fixes (Android 1.1 was uploaded, iPhone 1.1 never built) | Set for the next upload of each |
+| Versions | 1.2 went to both stores (App Store Dec 6, Google Play Dec 8, 2026). Now set for 1.3: Android `versionCode 4`, `versionName "1.3"`; iPhone `MARKETING_VERSION = 1.3`, build 1 | Set for the next upload of each |
 
 The plugin's README asks for a Swift package "symlink" setting in `capacitor.config.json`.
 It is only needed for the same author's App Check plugin, which came in for Easy Mode (see "Easy Mode in the apps"), and is set for that plugin alone.
@@ -365,3 +365,11 @@ Firebase Authentication's own "Authorized domains" list (Authentication, Setting
   Mike ran the four checks left from Nov 20 (reminders Turn On with a test reminder, an invite link tapped in Messages opening the join screen, a fresh install signing in within seconds, and the notch, home bar, keyboard, dark mode, splash and icon) in his test family and reported them done; the details are not written down here, so ask him before relying on any one of them.
   The reviewer family (The Millers) was not joined from his phone.
 - Google Play now lists Android 17 (API 37). Capacitor 8 targets API 36, which Play accepts for new apps until its next yearly deadline (normally August).
+
+## Planned for 1.4: share a recipe page into the app
+
+Decided Dec 12, 2026, to start once 1.3 is live in both stores.
+A person reading a recipe on any website picks Dinner Decisions in the phone's share sheet, and the app opens Import a recipe with that link filled in.
+Android: an intent filter that accepts shared text and links, and a few lines that hand the URL to the page.
+iPhone: a Share Extension (a small native target inside the app, built on the Mac) that passes the URL through a shared app group.
+Both apps ship it together under 1.4; nothing new to declare in either store.

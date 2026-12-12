@@ -8,10 +8,14 @@ This file is kept by hand: add to "Next" with every change a family would notice
 
 ## Next
 
+## 1.3 - December 12, 2026
+
+Import a recipe and share a meal, for the website and both apps.
+
 ### Added
 - Import a recipe: in Manage, above Add a meal. Paste a link or the whole recipe, check the name and the ingredients, and the meal is added with them.
 - Import a recipe reads amounts given in two units ("175g/6 oz") and notes in brackets inside brackets, so those lines come out as plain ingredients.
-- Share a meal: the share icon on a meal's row in Manage sends the meal and its ingredients as a link. Opened on another phone, it shows the meal to check and add to that family's list.
+- Share a meal: the share icon on a meal's row in Manage sends the meal and its ingredients as a link. Opened on another phone, it shows the meal to check and add to that family's list. On a phone with the app, the link opens the app (iPhone needs the website published with this version).
 
 ### Changed
 - How it works: the "Make it feel like an app" item is gone. On the website it is now "Get the app", with the App Store and Google Play links; inside the apps there is nothing to install.

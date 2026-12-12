@@ -94,6 +94,17 @@ About 1,500 characters.
 
 Each version's notes, newest first; the full list of changes is in CHANGELOG.md.
 
+1.3:
+
+Up to 500 characters on Google Play and 4,000 on the App Store; the same words in both.
+
+```
+New: Import a recipe. Paste a link or the whole recipe and the meal is added with its ingredients.
+New: Share a meal. The share icon on a meal sends it as a link another family can add.
+Changed: a meal's Emoji, pencil, red X and share buttons sit on its row, and Remove asks first.
+Changed: How it works says where to get the app.
+```
+
 1.2:
 
 The first update since 1.0, for both stores (Android 1.1 went only to internal testing).
@@ -130,7 +141,7 @@ It has no Apple-only wording.
 
 **Release notes**
 
-1.2: the same words as the App Store's What's New above.
+1.3 and 1.2: the same words as the App Store's What's New above.
 
 1.0:
 
