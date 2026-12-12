@@ -3664,7 +3664,10 @@
   var ING_UNITS = "cups?|c\\.|tablespoons?|tbsps?\\.?|tbs\\.?|teaspoons?|tsps?\\.?|ounces?|oz\\.?|fl\\.? ?oz\\.?|pounds?|lbs?\\.?|grams?|g|kgs?|kilograms?|ml|milliliters?|millilitres?|liters?|litres?|l|quarts?|qts?\\.?|pints?|pts?\\.?|gallons?|cloves?|cans?|jars?|containers?|tubs?|bottles?|bags?|packages?|pkgs?\\.?|packets?|boxes|sticks?|slices?|pinch(?:es)?|dash(?:es)?|handfuls?|bunch(?:es)?|heads?|sprigs?|stalks?|ribs?|ears?|pieces?|pcs?\\.?|large|medium|small|whole|x";
   var ING_QTY = "(?:\\d+\\s*[\\/\u2044]\\s*\\d+|\\d+(?:[.,]\\d+)?|[\u00bd\u2153\u2154\u00bc\u00be\u215b\u215c\u215d\u215e])";
   var ING_RANGE = ING_QTY + "(?:\\s*(?:-|\u2013|to|or)\\s*" + ING_QTY + ")?";
-  var ING_LEAD = new RegExp("^(?:" + ING_RANGE + "\\s*)+(?:(?:" + ING_UNITS + ")\\.?\\s+(?:of\\s+)?)?", "i");
+  // "175g/6 oz guanciale" and "1 cup / 250 ml milk" carry the amount in two
+  // units; the second goes with the first.
+  var ING_UNIT = "(?:" + ING_UNITS + ")\\.?";
+  var ING_LEAD = new RegExp("^(?:" + ING_RANGE + "\\s*)+(?:" + ING_UNIT + "(?:\\s*\\/\\s*" + ING_RANGE + "\\s*" + ING_UNIT + ")?\\s+(?:of\\s+)?)?", "i");
   var ING_PREP = /^(?:fresh(?:ly)?|finely|roughly|thinly|thickly|coarsely|diced|chopped|minced|sliced|grated|shredded|crushed|cubed|peeled)\s+/i;
   var ING_TAIL = /\s+(?:diced|chopped|minced|sliced|grated|shredded|melted|softened|beaten|peeled|crushed|cubed|halved|quartered|divided|drained|rinsed|thawed|at room temperature|to taste|for serving|for garnish|for the pan|optional|or more to taste|plus more.*)\b.*$/i;
 
@@ -3675,9 +3678,11 @@
   function tidyIngredient(raw) {
     var t = clean(raw, 120)
       .replace(/^[\s\u2022\u00b7\-\u2013\u2014*\u25a2\u2610\u2713\u2714]+/, "")
-      .replace(/^\d+[.)]\s+/, "")
-      .replace(/\([^)]*\)/g, " ")
-      .replace(/\s+/g, " ").trim();
+      .replace(/^\d+[.)]\s+/, "");
+    // Notes sit in parentheses, sometimes inside each other ("((Note 2))"):
+    // the innermost go first, then whatever is left, then a stray bracket.
+    for (var n = 0; n < 4 && /\([^()]*\)/.test(t); n++) t = t.replace(/\([^()]*\)/g, " ");
+    t = t.replace(/[()]/g, " ").replace(/\s+/g, " ").trim();
     t = t.replace(ING_LEAD, "").replace(/^(?:of|a|an)\s+/i, "");
     t = t.replace(ING_PREP, "").replace(ING_PREP, "");
     t = t.replace(/,.*$/, "").replace(ING_TAIL, "");
