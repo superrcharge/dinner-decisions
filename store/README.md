@@ -371,7 +371,9 @@ Firebase Authentication's own "Authorized domains" list (Authentication, Setting
 Website and server functions deployed from this Mac on Dec 12, 2026 (`recipeFetch` is new); `mise run live-check` passed, and the Apple link file now claims `#meal=`.
 iPhone 1.3 build 1 uploaded the same day with `mise run ios-release`; the 1.3 version page, notes and build were filled in by the agent through Mike's signed-in Chrome tab (Chrome's View, Developer, "Allow JavaScript from Apple Events" must be on), and Mike clicked Add for Review: "Waiting for Review" the same evening.
 From now on the review clicks are the agent's too, on Mike's word (AGENTS.md, "Every release").
-To build the Android bundle from this Mac as well, copy `upload-keystore.p12` and `keystore.properties` from the NAS folder "Dinner Decisions\\App Signing" to `~/.dinner-decisions/play-upload/` here.
+Android 1.3 (release "4 (1.3)") was built on this Mac too and sent for review from Play Console the same evening: the upload key is now in `~/.dinner-decisions/play-upload/` here as well (`storeFile` changed to the Mac path), the Android SDK is at `~/Library/Android/sdk` (command-line tools from Homebrew, platform 36, build tools 36.0.0, licenses accepted by Mike), and `android/gradlew` is executable in git.
+Play Console's two warnings (no deobfuscation file, no native debug symbols) are the same as for 1.0 and 1.2: code shrinking is off and the native code is Google's own libraries. Turning R8 on is a 1.4 candidate, tested on the emulator first.
+The one thing a browser will not let the agent do is pick the `.aab` from disk: Mike drags it onto the release page, and the agent does the rest.
 The Firebase CLI on this Mac is signed in since that day; the Android upload key is still only on the PC, so the Android bundle is built there.
 `functions/.env` now spells out `RECIPE_LOCAL=0`, because a deploy with nobody at the keyboard stops to ask for any setting it is not given.
 
