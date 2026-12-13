@@ -157,7 +157,7 @@ This section is what the apps need for it and what is left.
 | The server's message | `functions/notify.js`, `pushMessage` | One message with a browser part, an Android part and an iPhone part; a tap opens the app |
 | Android | `google-services.json`, and in `AndroidManifest.xml` the pot icon, the app's green and the channel "Everyone has voted" | Builds on the PC. On the Android emulator on Dec 7, 2026, Turn On in the real app got a real address from Cloud Messaging and saved it, and Android listed the channel (`mise run android-test`) |
 | iPhone | `GoogleService-Info.plist` (listed in the Xcode project), the `aps-environment` entitlement, two methods in `AppDelegate.swift` | Written on the PC, where an iPhone app cannot be built; not built yet |
-| Versions | 1.2 went to both stores (App Store Dec 6, Google Play Dec 8, 2026). Now set for 1.3: Android `versionCode 4`, `versionName "1.3"`; iPhone `MARKETING_VERSION = 1.3`, build 1 | Set for the next upload of each |
+| Versions | 1.3 went to both stores for review on Dec 12, 2026: Android `versionCode 4`, `versionName "1.3"`; iPhone `MARKETING_VERSION = 1.3`, build 1. 1.2 shipped before it (App Store Dec 6, Google Play Dec 8, 2026) | The next version bumps all three |
 
 The plugin's README asks for a Swift package "symlink" setting in `capacitor.config.json`.
 It is only needed for the same author's App Check plugin, which came in for Easy Mode (see "Easy Mode in the apps"), and is set for that plugin alone.
@@ -374,7 +374,7 @@ From now on the review clicks are the agent's too, on Mike's word (AGENTS.md, "E
 Android 1.3 (release "4 (1.3)") was built on this Mac too and sent for review from Play Console the same evening: the upload key is now in `~/.dinner-decisions/play-upload/` here as well (`storeFile` changed to the Mac path), the Android SDK is at `~/Library/Android/sdk` (command-line tools from Homebrew, platform 36, build tools 36.0.0, licenses accepted by Mike), and `android/gradlew` is executable in git.
 Play Console's two warnings (no deobfuscation file, no native debug symbols) are the same as for 1.0 and 1.2: code shrinking is off and the native code is Google's own libraries. Turning R8 on is a 1.4 candidate, tested on the emulator first.
 The one thing a browser will not let the agent do is pick the `.aab` from disk: Mike drags it onto the release page, and the agent does the rest.
-The Firebase CLI on this Mac is signed in since that day; the Android upload key is still only on the PC, so the Android bundle is built there.
+The Firebase CLI on this Mac is signed in since that day, and since the 1.3 release the Android upload key is on the Mac as well, so every step but the iPhone build runs on either machine (the iPhone build needs a Mac).
 `functions/.env` now spells out `RECIPE_LOCAL=0`, because a deploy with nobody at the keyboard stops to ask for any setting it is not given.
 
 ## Planned for 1.4: share a recipe page into the app

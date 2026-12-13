@@ -27,7 +27,7 @@ A change is not done until all three versions have it: the website, the iPhone a
 
 Nothing a live family would see is published without the owner's go.
 Since Dec 12, 2026 that go is one word: when the owner says to release, the agent does every step above itself, the deploys, both builds, both store pages and both "send for review" clicks included, and stops only for a sign-in, a code sent to a phone, a payment or a new terms screen.
-What the agent cannot reach it hands back with the exact commands: today that is the Android upload key, which lives only on the PC (store/README.md, "Release signing").
+What the agent cannot reach it hands back with the exact commands: today that is the iPhone build when the owner is on the PC, since an iPhone app only builds on a Mac (store/README.md, "1.3 release").
 
 ## What runs automatically
 
