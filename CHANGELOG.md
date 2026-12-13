@@ -8,6 +8,10 @@ This file is kept by hand: add to "Next" with every change a family would notice
 
 ## Next
 
+### Fixed
+
+- Import a recipe keeps the whole ingredient for lines like "boneless, skinless chicken breasts", "2 and 1/4 cups flour" and "4 tablespoons plus 1/3 cup olive oil".
+
 ## 1.3 - December 12, 2026
 
 Import a recipe and share a meal, for the website and both apps.

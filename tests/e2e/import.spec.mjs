@@ -29,21 +29,25 @@ test("a link: the server reads the page's recipe, the amounts come off the ingre
   await importFrom(ana, `${SITE}/tacos`);
   await expect(ana.locator("#dialog .dialog-title")).toHaveText("Check the recipe");
   await expect(ana.locator("#importName")).toHaveValue("Street Tacos & Lime Crema");
-  // 9 lines on the page; the second "olive oil" is the same ingredient.
+  // 12 lines on the page; the second "olive oil" is the same ingredient, and
+  // "boneless, skinless", "2 and 1/4 cups" and "4 tablespoons plus 1/3 cup"
+  // each keep the whole ingredient.
   expect(await values(ana)).toEqual([
-    "Skirt steak", "Olive oil", "Ground cumin", "Corn tortillas", "White onion", "Cilantro", "Sour cream", "Juice of 2 limes"
+    "Skirt steak", "Olive oil", "Ground cumin", "Corn tortillas", "White onion", "Cilantro", "Sour cream", "Juice of 2 limes",
+    "Boneless skinless chicken breasts", "All-purpose flour", "Extra virgin olive oil"
   ]);
-  await expect(ana.locator("#importCount")).toHaveText("8 ingredients");
+  await expect(ana.locator("#importCount")).toHaveText("11 ingredients");
 
   // Fix one guess by hand, drop one, then save.
   await ana.fill('[data-impi="5"]', "Fresh cilantro");
   await ana.click('[data-impx="7"]');
-  await expect(rows(ana)).toHaveCount(7);
+  await expect(rows(ana)).toHaveCount(10);
   await ana.click("#importSave");
   await expect(ana.locator("#dialog")).toHaveCount(0);
   await expect(ana.locator("#mealRows .row-tap", { hasText: "Street Tacos & Lime Crema" })).toBeVisible();
   await expect.poll(async () => listValues((await stored(`households/${hid}/meals/street-tacos-and-lime-crema`)).fields.ingredients))
-    .toEqual(["Skirt steak", "Olive oil", "Ground cumin", "Corn tortillas", "White onion", "Fresh cilantro", "Sour cream"]);
+    .toEqual(["Skirt steak", "Olive oil", "Ground cumin", "Corn tortillas", "White onion", "Fresh cilantro", "Sour cream",
+      "Boneless skinless chicken breasts", "All-purpose flour", "Extra virgin olive oil"]);
 
   // The same recipe again adds what is new to the meal rather than a twin.
   await importFrom(ana, `${SITE}/tacos`);
@@ -51,7 +55,8 @@ test("a link: the server reads the page's recipe, the amounts come off the ingre
   await expect(ana.locator("#dialog")).toHaveCount(0);
   await expect(ana.locator("#mealRows .row-tap", { hasText: "Street Tacos" })).toHaveCount(1);
   await expect.poll(async () => listValues((await stored(`households/${hid}/meals/street-tacos-and-lime-crema`)).fields.ingredients))
-    .toEqual(["Skirt steak", "Olive oil", "Ground cumin", "Corn tortillas", "White onion", "Fresh cilantro", "Sour cream", "Cilantro", "Juice of 2 limes"]);
+    .toEqual(["Skirt steak", "Olive oil", "Ground cumin", "Corn tortillas", "White onion", "Fresh cilantro", "Sour cream",
+      "Boneless skinless chicken breasts", "All-purpose flour", "Extra virgin olive oil", "Cilantro", "Juice of 2 limes"]);
 
   // An older page's microdata, through a redirect.
   await importFrom(ana, `${SITE}/moved`);
