@@ -33,7 +33,10 @@ const TACOS = {
         "Fresh cilantro, for serving",
         "1 (8 oz) container sour cream",
         "Juice of 2 limes",
-        "2 Tablespoons Olive Oil"
+        "2 Tablespoons Olive Oil",
+        "4 (6- to 8-oz.) boneless, skinless chicken breasts",
+        "2 and 1/4 cups (281g) all-purpose flour (spooned & leveled)",
+        "4 tablespoons plus 1/3 cup extra virgin olive oil"
       ],
       recipeInstructions: [{ "@type": "HowToStep", text: "Cook it." }]
     }
