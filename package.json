@@ -29,9 +29,9 @@
     "@capacitor/local-notifications": "^8.3.1",
     "@capacitor/share": "^8.0.3",
     "@capacitor/splash-screen": "^8.0.2",
-    "@capawesome/capacitor-age-signals": "^0.5.1",
+    "@capawesome/capacitor-age-signals": "^0.5.2",
     "@firebase/rules-unit-testing": "^5.0.2",
-    "@playwright/test": "^1.49.0",
+    "@playwright/test": "^1.65.2",
     "firebase": "^12.19.0",
     "firebase-tools": "^15.38.1",
     "firebase-web-compat": "npm:firebase@10.14.1"
