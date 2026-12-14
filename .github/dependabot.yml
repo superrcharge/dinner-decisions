@@ -28,15 +28,26 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    # Capacitor's core, platforms, CLI and plugins only install at the same
+    # major version, and a new major also changes the android/ and ios/
+    # projects (npx cap migrate, then a build of both apps). Dependabot cannot
+    # do that, and one package at a time npm refuses the mix (Dec 2026: seven
+    # separate Capacitor 9 PRs all failed). So Capacitor majors are a planned
+    # upgrade done by hand at a release; minors and patches come grouped.
     ignore:
       - dependency-name: firebase-web-compat
+      - dependency-name: "@capacitor/*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@capacitor-firebase/*"
+        update-types: ["version-update:semver-major"]
+      # firebase's major follows @capacitor-firebase's peer range (8.x wants
+      # firebase 12), so it moves in the same upgrade.
+      - dependency-name: firebase
+        update-types: ["version-update:semver-major"]
     groups:
-      # Capacitor's core, platforms, CLI and plugins only install at the same
-      # major version, so they move in one pull request; one at a time, npm
-      # refuses the mix (Dec 2026: four separate Capacitor 9 PRs all failed).
-      # A major here is a store release: build and check both apps first.
       capacitor:
         patterns: ["@capacitor/*", "@capacitor-firebase/*", "@capawesome/*"]
+        update-types: [minor, patch]
       tooling-minor:
         update-types: [minor, patch]
 
