@@ -32,7 +32,7 @@
     "@capawesome/capacitor-age-signals": "^0.5.2",
     "@firebase/rules-unit-testing": "^5.0.2",
     "@playwright/test": "^1.65.2",
-    "firebase": "^12.19.0",
+    "firebase": "^13.5.0",
     "firebase-tools": "^15.38.1",
     "firebase-web-compat": "npm:firebase@10.14.1"
   },
