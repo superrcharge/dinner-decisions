@@ -31,6 +31,12 @@ updates:
     ignore:
       - dependency-name: firebase-web-compat
     groups:
+      # Capacitor's core, platforms, CLI and plugins only install at the same
+      # major version, so they move in one pull request; one at a time, npm
+      # refuses the mix (Dec 2026: four separate Capacitor 9 PRs all failed).
+      # A major here is a store release: build and check both apps first.
+      capacitor:
+        patterns: ["@capacitor/*", "@capacitor-firebase/*", "@capawesome/*"]
       tooling-minor:
         update-types: [minor, patch]
 
