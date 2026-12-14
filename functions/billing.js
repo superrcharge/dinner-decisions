@@ -133,7 +133,6 @@ export function planFromPlay(sub, productId, now = Date.now()) {
     (state === "SUBSCRIPTION_STATE_CANCELED" && Date.parse(until) > now);
   if (!live) return null;
   const basePlan = String((item.offerDetails && item.offerDetails.basePlanId) || "");
-  const offer = String((item.offerDetails && item.offerDetails.offerId) || "");
   return {
     status: "active",
     source: "play",
@@ -141,8 +140,9 @@ export function planFromPlay(sub, productId, now = Date.now()) {
     until,
     renews: state !== "SUBSCRIPTION_STATE_CANCELED" && !!(item.autoRenewingPlan && item.autoRenewingPlan.autoRenewEnabled),
     pastDue: state === "SUBSCRIPTION_STATE_IN_GRACE_PERIOD",
-    // Play does not give the trial's end apart from the line's expiry.
-    trialUntil: /trial/i.test(offer) ? until : ""
+    // In the free week the line's expiry is the week's end. The offer's id
+    // stays on the subscription after the week, so only the phase counts.
+    trialUntil: item.offerPhase && item.offerPhase.freeTrial ? until : ""
   };
 }
 

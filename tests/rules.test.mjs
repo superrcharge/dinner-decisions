@@ -431,7 +431,25 @@ test("any phone can see whether subscribing is open, and none can open it or see
   await assertFails(setDoc(doc(mom, "billingCustomers", "cus_999"), { hid: HID }));
   await assertFails(getDoc(doc(mom, "playPurchases", "abc")));
   await assertFails(getDoc(doc(mom, "households", HID, "private", "billing")));
-  await assertFails(setDoc(doc(mom, "households", HID, "private", "billing"), { trialUsed: false }));
+  await assertFails(setDoc(doc(mom, "households", HID, "private", "billing"), { customer: "cus_999" }));
+});
+
+test("a family can see it has had its free week, and no phone can give it another", async () => {
+  await startBatch(as("mom"), "mom");
+  await startBatch(as("bob"), "bob", HID2, CODE2);
+  const TRIAL = ["households", HID, "billing", "trial"];
+  const mom = as("mom");
+  await assertFails(setDoc(doc(mom, ...TRIAL), { used: true }));
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), ...TRIAL), { used: true, source: "stripe", at: NOW });
+  });
+  await assertSucceeds(getDoc(doc(mom, ...TRIAL)));
+  await assertFails(getDoc(doc(as("bob"), ...TRIAL)));
+  await assertFails(getDocs(collection(mom, "households", HID, "billing")));
+  // Taking the record away would give the family a second free week.
+  await assertFails(deleteDoc(doc(mom, ...TRIAL)));
+  await assertFails(updateDoc(doc(mom, ...TRIAL), { used: false }));
+  await assertFails(getDoc(doc(mom, "households", HID, "billing", "other")));
 });
 
 test("a stranger or another family cannot see or touch a family's Plus, stores or remembered products", async () => {

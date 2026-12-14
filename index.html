@@ -1939,6 +1939,7 @@
     openMeals: {},      // the meal whose ingredient panel is expanded, in Manage (one at a time)
     plus: null,         // billing/plan while the family has Easy Mode: { status, source, interval, until, renews, pastDue, trialUntil }
     billingOpen: false, // config/billing: whether families can subscribe yet
+    freeWeekUsed: false, // billing/trial: the family has had its one free week
     stores: {},         // stores/<chain>: the store the family picked at each chain
     links: {},          // links/<chain>: true while the family is signed in to that store account
     sheetOpen: false
@@ -4395,6 +4396,7 @@
       if (STRONG_CODE.test(code)) b.delete(db.collection("invites").doc(code));
       b.delete(root.collection("private").doc("join"));
       b.delete(root.collection("billing").doc("plan"));
+      b.delete(root.collection("billing").doc("trial"));
       links.forEach(function (r) { b.delete(r); });
       b.delete(root);
       b.delete(root.collection("members").doc(uid));
@@ -5110,7 +5112,7 @@
     var paid = on && S.plus.status === "active";
     var ready = on ? readyChains().length : 0;
     var offer = !on && S.billingOpen ? payWay() : "";
-    var shown = [on, ready, S.billingOpen, offer, paid ? JSON.stringify(S.plus) : "", PAY.returning].join("|");
+    var shown = [on, ready, S.billingOpen, S.freeWeekUsed, offer, paid ? JSON.stringify(S.plus) : "", PAY.returning].join("|");
     if (plusShown === shown && box.innerHTML) return;
     plusShown = shown;
     if (!on) {
@@ -5118,7 +5120,8 @@
         (S.billingOpen ? "" : " Free while it&rsquo;s being tested.") + "</p>" +
         (PAY.returning ? '<p class="hint plus-note" id="plusFinishing">Payment received. Easy Mode turns on in a moment.</p>' : "") +
         (!S.billingOpen ? '<button class="btn btn-primary" id="plusJoin" type="button">Try Easy Mode</button>'
-          : offer ? '<p class="hint plus-terms" id="plusTerms">$2.99 a month or $24.99 a year, plus tax where it applies. A family&rsquo;s first 7 days are free. ' +
+          : offer ? '<p class="hint plus-terms" id="plusTerms">$2.99 a month or $24.99 a year, plus tax where it applies. ' +
+              (S.freeWeekUsed ? "" : "A family&rsquo;s first 7 days are free. ") +
               "It renews automatically until you cancel. Cancel anytime under Manage Subscription here; Easy Mode stays on to the end of the time you paid for.</p>" +
               '<div class="plus-plans"><button class="btn btn-primary" id="plusMonth" type="button">Subscribe Monthly</button>' +
               '<button class="btn btn-quiet" id="plusYear" type="button">Subscribe Yearly</button></div>'
@@ -5238,13 +5241,34 @@
   // Google Play's own purchase sheet. The purchase carries the family's id,
   // so the server can tell whose it is even if this phone never reports it;
   // the server checks it with Google and acknowledges it.
+  // Google Play offers each plan with the free week (PLAY_FREE_WEEK) and
+  // without it. A family gets one free week ever, whichever way it
+  // subscribed, so the page picks: Play's own "new customer" rule knows the
+  // Google account, not the family.
+  var PLAY_FREE_WEEK = "free-trial";
+
+  function playOffer(interval) {
+    var plan = PLAY_PLANS[interval];
+    return nativePurchases().getProducts({ productIdentifiers: [PLAY_PRODUCT], productType: "subs" }).then(function (r) {
+      var offers = ((r && r.products) || []).filter(function (p) { return p.identifier === plan && p.offerToken; });
+      var free = offers.filter(function (p) { return p.offerId === PLAY_FREE_WEEK; })[0];
+      var plain = offers.filter(function (p) { return !p.offerId; })[0];
+      var pick = !S.freeWeekUsed && free ? free : plain;
+      if (!pick) throw new Error("Google Play has no " + plan + " plan");
+      return pick.offerToken;
+    });
+  }
+
   function buyOnPlay(interval) {
-    return nativePurchases().purchaseProduct({
-      productIdentifier: PLAY_PRODUCT,
-      planIdentifier: PLAY_PLANS[interval],
-      productType: "subs",
-      appAccountToken: S.hid,
-      autoAcknowledgePurchases: false
+    return playOffer(interval).then(function (offerToken) {
+      return nativePurchases().purchaseProduct({
+        productIdentifier: PLAY_PRODUCT,
+        planIdentifier: PLAY_PLANS[interval],
+        offerToken: offerToken,
+        productType: "subs",
+        appAccountToken: S.hid,
+        autoAcknowledgePurchases: false
+      });
     }).then(function (t) {
       var token = t && (t.purchaseToken || t.transactionId);
       if (!token) throw new Error("no purchase token");
@@ -6141,6 +6165,7 @@
     S.meId = null;
     S.plus = null;
     S.billingOpen = false;
+    S.freeWeekUsed = false;
     S.stores = {};
     S.links = {};
     ACCT.zip = "";
@@ -6225,6 +6250,12 @@
 
     // Whether subscribing is open yet: until it is, Manage offers the free
     // beta. Written only by the server's owner.
+    // Whether the family has had its one free week, by any route.
+    S.subs.push(root.collection("billing").doc("trial").onSnapshot(function (snap) {
+      S.freeWeekUsed = snap.exists;
+      render();
+    }, function (e) { console.warn("free week subscription ended", e); lostAccess(e); }));
+
     S.subs.push(db.collection("config").doc("billing").onSnapshot(function (snap) {
       S.billingOpen = snap.exists && (snap.data() || {}).open === true;
       render();

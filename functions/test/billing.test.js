@@ -72,6 +72,11 @@ test("a Google Play subscription becomes the family's plan only while Play says 
     status: "active", source: "play", interval: "year", until: "2027-01-14T10:00:00.000Z", renews: true, pastDue: false, trialUntil: ""
   });
   assert.equal(planFromPlay({ ...sub, lineItems: [{ ...sub.lineItems[0], offerDetails: { basePlanId: "monthly", offerId: "trial" } }] }, "easy_mode").interval, "month");
+  // The free week: only while Play says the phase is the free trial, not
+  // for as long as the subscription carries the offer's name.
+  const week = { ...sub.lineItems[0], offerDetails: { basePlanId: "yearly", offerId: "free-trial" } };
+  assert.equal(planFromPlay({ ...sub, lineItems: [{ ...week, offerPhase: { freeTrial: {} } }] }, "easy_mode").trialUntil, "2027-01-14T10:00:00.000Z");
+  assert.equal(planFromPlay({ ...sub, lineItems: [{ ...week, offerPhase: { basePrice: {} } }] }, "easy_mode").trialUntil, "");
   assert.equal(planFromPlay({ ...sub, subscriptionState: "SUBSCRIPTION_STATE_IN_GRACE_PERIOD" }, "easy_mode").pastDue, true);
   assert.equal(planFromPlay({ ...sub, lineItems: [{ ...sub.lineItems[0], autoRenewingPlan: { autoRenewEnabled: false } }] }, "easy_mode").renews, false);
   // Cancelled but paid to the end of the period: still on until then.

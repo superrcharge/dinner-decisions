@@ -242,11 +242,12 @@ export async function billingOpen(open) {
 export const BILLING = "http://127.0.0.1:5196";
 export const billingCalls = async () => (await fetch(BILLING + "/_calls")).json();
 // A Google Play purchase the pretend Play will vouch for, made out to a family.
-export const playPurchase = (token, hid, basePlan = "monthly") =>
-  fetch(BILLING + "/_play", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token, hid, basePlan }) });
+export const playPurchase = (token, hid, basePlan = "monthly", offerId = "") =>
+  fetch(BILLING + "/_play", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token, hid, basePlan, offerId }) });
 export async function planOf(hid) {
   const d = await stored(`households/${hid}/billing/plan`);
   if (!d) return null;
   const f = d.fields;
+  if (f.status.stringValue === "beta") return { status: "beta" };
   return { status: f.status.stringValue, source: f.source.stringValue, interval: f.interval.stringValue, renews: f.renews.booleanValue };
 }

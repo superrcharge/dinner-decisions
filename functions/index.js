@@ -220,14 +220,19 @@ function unavailable(e, who) {
 /* ---------------- the beta ---------------- */
 
 // A family turns the beta on from Manage. Spots are limited; config/plusBeta
-// holds the cap and which families have one.
+// holds the cap and which families have one. Once subscribing opens
+// (config/billing), no family joins the beta any more: Easy Mode is paid for.
 export const joinPlusBeta = onCall(CALL, async (req) => {
   const hid = await member(req);
   const planRef = db.doc(`households/${hid}/billing/plan`);
   const cfgRef = db.doc("config/plusBeta");
+  const billingCfgRef = db.doc("config/billing");
   return db.runTransaction(async (tx) => {
-    const [plan, cfg] = await Promise.all([tx.get(planRef), tx.get(cfgRef)]);
+    const [plan, cfg, billingCfg] = await Promise.all([tx.get(planRef), tx.get(cfgRef), tx.get(billingCfgRef)]);
     if (plan.exists && PLUS.includes(plan.get("status"))) return { status: plan.get("status") };
+    if (billingCfg.exists && billingCfg.get("open") === true) {
+      throw new HttpsError("failed-precondition", "The free beta has ended. Subscribe to Easy Mode in Manage.");
+    }
     const c = cfg.exists ? cfg.data() : {};
     const cap = Number.isInteger(c.cap) ? c.cap : BETA_CAP;
     const hids = Array.isArray(c.hids) ? c.hids : [];
@@ -269,6 +274,28 @@ async function freeSpot(hid) {
   });
 }
 
+// Subscribing opens (config/billing { open: true }): the free beta ends.
+// Each beta family leaves it as if it had pressed Leave Easy Mode, signed
+// out of its store accounts (no store sign-in is kept for a family without
+// Easy Mode), keeping the stores it picked. It has not had its free week, so
+// subscribing gives it one. A family that already pays is not in the list.
+export const billingOpened = onDocumentWritten("config/billing", async (event) => {
+  const was = event.data.before.exists && event.data.before.get("open") === true;
+  const now = event.data.after.exists && event.data.after.get("open") === true;
+  if (was || !now) return;
+  const cfg = await db.doc("config/plusBeta").get();
+  const hids = cfg.exists && Array.isArray(cfg.get("hids")) ? cfg.get("hids").filter(validHid) : [];
+  for (const hid of hids) {
+    try {
+      await signOutAll(hid);
+      await freeSpot(hid);
+    } catch (e) {
+      logger.error("beta family not moved off the beta", { hid, detail: String(e && e.message) });
+    }
+  }
+  logger.info("free beta ended", { families: hids.length });
+});
+
 // A deleted family gives its beta spot back, and its server-only records go
 // with it. The page deletes everything a phone can see.
 export const familyDeleted = onDocumentDeleted({ document: "households/{hid}", secrets: [STRIPE_SECRET_KEY] }, async (event) => {
@@ -277,6 +304,7 @@ export const familyDeleted = onDocumentDeleted({ document: "households/{hid}", s
   await endSubscription(hid);
   await signOutAll(hid);
   await freeSpot(hid);
+  await trialDoc(hid).delete();
   await db.doc(`households/${hid}/private/usage`).delete();
   // Its phones' notification addresses, which no phone can list.
   const addresses = await db.collection(`households/${hid}/notify`).get();
@@ -290,12 +318,32 @@ export const familyDeleted = onDocumentDeleted({ document: "households/{hid}", s
 // the Android app with Google Play (billing.js). Either way the server
 // writes billing/plan from what the payment service says, never from what a
 // phone says. Kept where no phone can read it (private/billing): the
-// family's Stripe customer and subscription, or its Play purchase token, and
-// whether it has had its free week. billingCustomers/<customer> and
-// playPurchases/<token hash> say which family a payment belongs to.
+// family's Stripe customer and subscription, or its Play purchase token.
+// billingCustomers/<customer> and playPurchases/<token hash> say which
+// family a payment belongs to.
+//
+// A family gets one free week, ever, whichever way it subscribes:
+// billing/trial says it has had it. Every phone in the family reads it, so
+// the page can say so and the Android app can ask Google Play for the plan
+// without the free week; Stripe's checkout is decided here.
 
 const billingRef = (hid) => db.doc(`households/${hid}/private/billing`);
 const planDoc = (hid) => db.doc(`households/${hid}/billing/plan`);
+const trialDoc = (hid) => db.doc(`households/${hid}/billing/trial`);
+
+async function freeWeekUsed(hid) {
+  return (await trialDoc(hid).get()).exists;
+}
+
+// The first subscription a family starts, by any route, uses its free week,
+// whether or not that subscription had one.
+async function useFreeWeek(hid, source, playKey) {
+  const rec = { used: true, source, at: new Date().toISOString() };
+  if (playKey) rec.playKey = playKey;
+  await trialDoc(hid).create(rec).catch((e) => {
+    if (e.code !== 6) throw e; // ALREADY_EXISTS: had it before
+  });
+}
 const validHid = (hid) => /^[A-Za-z0-9]{1,40}$/.test(String(hid || ""));
 
 function stripe() {
@@ -379,7 +427,7 @@ export const billingCheckout = onCall({ ...CALL, secrets: [STRIPE_SECRET_KEY] },
       client_reference_id: hid,
       customer: b.customer || undefined,
       metadata: { hid },
-      subscription_data: { metadata: { hid }, trial_period_days: !b.trialUsed && days > 0 ? days : undefined },
+      subscription_data: { metadata: { hid }, trial_period_days: !(await freeWeekUsed(hid)) && days > 0 ? days : undefined },
       success_url: app + "#plus=done",
       cancel_url: app + "#plus=cancel",
       // From the iPhone app the page opens in Safari; Stripe lays it out for
@@ -479,7 +527,8 @@ async function stripeChanged(subId, hint) {
       return;
     }
   }
-  await billingRef(hid).set({ source: "stripe", customer: String(sub.customer || b.customer || ""), subscription: subId, trialUsed: true }, { merge: true });
+  await billingRef(hid).set({ source: "stripe", customer: String(sub.customer || b.customer || ""), subscription: subId }, { merge: true });
+  if (plan) await useFreeWeek(hid, "stripe");
   await setPlan(hid, plan, "stripe");
 }
 
@@ -531,7 +580,21 @@ async function playChanged(hid, token, sub) {
     // Play refunds a purchase not acknowledged within three days.
     await play().acknowledge(product, token);
   }
-  if (plan) await billingRef(hid).set({ source: "play", playToken: token, trialUsed: true }, { merge: true });
+  if (plan && plan.trialUntil) {
+    // Google Play leaves the free week to the app ("developer determined"),
+    // so the server holds the line: a family that has had its free week
+    // gets no second one from a purchase made any other way than the page's.
+    const t = await trialDoc(hid).get();
+    if (t.exists && t.get("playKey") !== tokenKey(token) && t.get("playKey") !== tokenKey(String(sub.linkedPurchaseToken || ""))) {
+      logger.warn("second free week refused", { hid });
+      await play().cancel(product, token).catch((e) => logger.warn("cancel failed", { detail: e.message }));
+      throw new HttpsError("failed-precondition", "This family has had its free week. Subscribe without it in Manage.");
+    }
+  }
+  if (plan) {
+    await billingRef(hid).set({ source: "play", playToken: token }, { merge: true });
+    await useFreeWeek(hid, "play", tokenKey(token));
+  }
   await setPlan(hid, plan, "play");
   return plan;
 }
@@ -554,7 +617,13 @@ export const playNotify = onMessagePublished(PLAY_TOPIC, async (event) => {
     if (!validHid(hid) || !(await db.doc(`households/${hid}`).get()).exists) return logger.warn("play purchase with no family", { type: n.notificationType });
     await claimPlay(hid, token);
   }
-  await playChanged(hid, token, sub);
+  try {
+    await playChanged(hid, token, sub);
+  } catch (e) {
+    // A refused purchase is settled (cancelled); Play need not send it again.
+    if (e instanceof HttpsError) return;
+    throw e;
+  }
 });
 
 // The family is being deleted: its subscription ends now, wherever it was

@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { phone, stored, noErrors, plannedFamily, billingOpen, billingCalls, planOf, BILLING } from "./helpers.mjs";
+import { phone, stored, noErrors, plannedFamily, betaConfig, billingOpen, billingCalls, planOf, BILLING } from "./helpers.mjs";
 
 // Paying for Easy Mode on the website: Stripe's checkout page, the webhook
 // that turns Easy Mode on for the whole family, Stripe's portal to cancel,
@@ -71,6 +71,8 @@ test("a family subscribes on the website: the first week is free, Easy Mode turn
   await fetch(`${BILLING}/_end/${sub.id}`, { method: "POST" });
   await expect(ana.locator("#plusMonth")).toBeVisible();
   expect(await planOf(hid)).toBeNull();
+  // One free week per family: the offer no longer promises one.
+  await expect(ana.locator("#plusTerms")).toHaveText(/^\$2\.99 a month or \$24\.99 a year, plus tax where it applies\. It renews/);
   await ana.click("#plusYear");
   await expect(ana.locator("#price")).toHaveText("$24.99 a year");
   await expect(ana.locator("#trial")).toHaveCount(0);
@@ -109,7 +111,7 @@ test("the webhook believes only Stripe's signature", async () => {
   expect((await fetch(WEBHOOK)).status).toBe(405);
 });
 
-test("a phone cannot open a checkout for a family it is not in, or leave a paid family's Easy Mode", async ({ browser }) => {
+test("a phone cannot open a checkout for a family it is not in, join the closed beta, or leave a paid family's Easy Mode", async ({ browser }) => {
   const { ana, hid } = await plannedFamily(browser);
   const eve = await phone(browser);
   // Eve's phone is in no family: the server refuses whatever the page sends.
@@ -120,6 +122,17 @@ test("a phone cannot open a checkout for a family it is not in, or leave a paid 
     } catch (e) { return e.code; }
   }, hid);
   expect(refused).toBe("functions/permission-denied");
+
+  // With subscribing open, the free beta is closed on the server too, not
+  // only hidden on the page.
+  const beta = await ana.evaluate(async (h) => {
+    try {
+      await firebase.functions().httpsCallable("joinPlusBeta")({ hid: h });
+      return "joined";
+    } catch (e) { return e.message; }
+  }, hid);
+  expect(beta).toBe("The free beta has ended. Subscribe to Easy Mode in Manage.");
+  expect(await planOf(hid)).toBeNull();
 
   await ana.click("#plusMonth");
   await ana.click("#pay");
@@ -140,6 +153,25 @@ test("a phone cannot open a checkout for a family it is not in, or leave a paid 
   }, hid);
   expect(twice).toBe("Easy Mode is already paid for in this family.");
   noErrors(ana, eve);
+});
+
+test("when subscribing opens, the free beta ends: a beta family gets its free week by subscribing", async ({ browser }) => {
+  await billingOpen(null);
+  await betaConfig({ cap: 10, hids: [] });
+  const { ana, hid } = await plannedFamily(browser);
+  await ana.click("#plusJoin");
+  await expect(ana.locator("#plusLeave")).toBeVisible();
+  expect((await planOf(hid)).status).toBe("beta");
+
+  await billingOpen(true);
+  await expect(ana.locator("#plusMonth")).toBeVisible();
+  await expect(ana.locator("#plusTerms")).toContainText("A family’s first 7 days are free.");
+  await expect.poll(() => planOf(hid)).toBeNull();
+  await ana.click("#plusMonth");
+  await expect(ana.locator("#trial")).toHaveText("7 days free");
+  await ana.click("#pay");
+  await expect(ana.locator("#plusPlan")).toHaveText(/^Free until /);
+  noErrors(ana);
 });
 
 test("until subscribing opens, Manage offers the free beta as before", async ({ browser }) => {

@@ -97,7 +97,7 @@ createServer(async (req, res) => {
       subscriptionState: b.state || "SUBSCRIPTION_STATE_ACTIVE",
       acknowledgementState: "ACKNOWLEDGEMENT_STATE_PENDING",
       externalAccountIdentifiers: b.hid ? { obfuscatedExternalAccountId: b.hid } : undefined,
-      lineItems: [{ productId: b.product || "easy_mode", expiryTime: new Date(Date.now() + 30 * 86400000).toISOString(), autoRenewingPlan: { autoRenewEnabled: true }, offerDetails: { basePlanId: b.basePlan || "monthly" } }]
+      lineItems: [{ productId: b.product || "easy_mode", expiryTime: new Date(Date.now() + (/trial/.test(b.offerId || "") ? 7 : 30) * 86400000).toISOString(), autoRenewingPlan: { autoRenewEnabled: true }, offerDetails: { basePlanId: b.basePlan || "monthly", offerId: b.offerId || undefined }, offerPhase: /trial/.test(b.offerId || "") ? { freeTrial: {} } : { basePrice: {} } }]
     });
     return json(200, {});
   }
