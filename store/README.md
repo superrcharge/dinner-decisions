@@ -86,7 +86,7 @@ Approved on Dec 6, 2026, a few hours after Mike clicked "Add for Review" himself
 Apple's "approved for distribution" mail arrived in the mikecharge10 inbox, App Store Connect shows "1.0 Ready for Distribution", and the public page was up the same evening: https://apps.apple.com/us/app/dinner-decisions-family-vote/id6843452272 (Free, 4+, Food & Drink, 3.6 MB, developer shown as Michael Charge until the LLC conversion).
 Earlier the same day: build 1 was processed by Apple within minutes of the upload ("Ready to Submit", no export compliance question asked), selected on the version page and saved; the review note and contact were filled in and saved.
 Version release was Apple's default, automatic, so nothing had to be clicked after approval.
-Still to do: delete The Millers from the reviewer profile on the PC and start a new family for the next review (see "The reviewer family").
+The Millers stay as the standing reviewer family (see "The reviewer family").
 The next version goes the same way: `mise run ios-release` (a second upload of the same version needs `DD_BUILD_NUMBER=2`), select the build on a new version page, send it for review.
 
 ### TestFlight
@@ -100,7 +100,9 @@ A build in TestFlight lasts 90 days.
 A sample family, "The Millers", was started on the live site on Dec 5, 2026 for the reviewers: 16 starter meals, two people (Sam and Alex) and a few votes.
 A family lives in the live database, not in a build, so one started on the website is the same family the store build joins.
 Its invite code and the browser profile that started it are kept outside this repo, in `~/.dinner-decisions/reviewer-family/` on Mike's PC (`family.json` and `profile/`).
-After approval, delete it from that profile (Manage, Delete this family) and start a new one for the next review.
+It is kept as the standing reviewer family (decided Dec 14, 2026): App Store Connect's App Review Information, invite code included, carries over to every new version, so each later version goes to review with this code.
+Deleting it would leave a dead code in that note. Before each submission, open it from that profile to check it still loads; if it is ever deleted, start a new one there and put its code in the note.
+It shows up in the daily family count as one family.
 
 ### On the MacBook
 
