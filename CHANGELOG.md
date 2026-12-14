@@ -11,6 +11,7 @@ This file is kept by hand: add to "Next" with every change a family would notice
 ### Fixed
 
 - Import a recipe keeps the whole ingredient for lines like "boneless, skinless chicken breasts", "2 and 1/4 cups flour" and "4 tablespoons plus 1/3 cup olive oil".
+- iPhone app: Easy Mode's store screens get the app's App Attest pass from the first launch. The fix shipped in 1.2 build 2 but never reached the main code, so an iPhone build made from it could say "Something went wrong" on every store screen.
 
 ## 1.3 - December 12, 2026
 
