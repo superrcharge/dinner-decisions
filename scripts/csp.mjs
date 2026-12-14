@@ -21,11 +21,12 @@ import { fileURLToPath } from "node:url";
 // The pages the website serves (build-site.mjs publishes exactly these).
 export const PAGES = ["index.html", "privacy.html", "terms.html", "delete.html", "accessibility.html"];
 
-// The full policy goes out as Report-Only first: the browser reports what it
-// would have blocked (in the console) and blocks nothing, until the live site
-// has been seen to run clean under it. firebase.json also sends a short
-// policy that is enforced from the start (no framing, no plugins, no <base>).
-export const POLICY_HEADER = "Content-Security-Policy-Report-Only";
+// The full policy is enforced. It went out as Report-Only first and was
+// switched on Dec 14, 2026, once the live site had run clean under it (every
+// address the live page loads from is in it, and it has no inline event
+// handlers). Until then a short policy (no framing, no plugins, no <base>)
+// was the enforced one; the full policy carries those three directives too.
+export const POLICY_HEADER = "Content-Security-Policy";
 
 export function served(text) {
   return String(text).replace(/\r\n/g, "\n");
