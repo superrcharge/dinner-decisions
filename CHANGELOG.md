@@ -13,6 +13,7 @@ This file is kept by hand: add to "Next" with every change a family would notice
 
 ### Changed
 - Website only: the Content Security Policy is now enforced rather than only reported, so the page runs only its own script and loads only from the addresses it uses.
+- Each phone notes the last day it opened the app, at most once a day, so old phones (a reinstall, a cleared browser) can be told apart from the ones a family really uses. The Privacy Policy says so under Dates and times and How long we keep it.
 
 ### Fixed
 

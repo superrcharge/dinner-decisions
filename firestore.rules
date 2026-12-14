@@ -189,9 +189,15 @@ service cloud.firestore {
                       && optString(request.resource.data, 'joinedAt', 40)
                       && request.resource.data.code == joinCodeAfter(hid);
 
-        // LOAD-BEARING. A device that could edit this record could present a
-        // new code without being checked against it.
-        allow update: if false;
+        // LOAD-BEARING. A device that could edit the rest of this record
+        // could present a new code without being checked against it. The one
+        // thing it may change is its own lastSeen, stamped by the server's
+        // clock, so the family's real phones can be told from ones that are
+        // gone (a reinstall, a cleared browser, an old address).
+        allow update: if signedIn()
+                      && request.auth.uid == uid
+                      && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastSeen'])
+                      && request.resource.data.lastSeen == request.time;
 
         // Leaving, or emptying the household. A device that deletes itself has
         // to present the code again to return, so this grants nothing.

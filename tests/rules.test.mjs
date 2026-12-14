@@ -12,7 +12,8 @@ import {
   assertSucceeds
 } from "@firebase/rules-unit-testing";
 import {
-  doc, getDoc, setDoc, updateDoc, deleteDoc, getDocs, collection, writeBatch
+  doc, getDoc, setDoc, updateDoc, deleteDoc, getDocs, collection, writeBatch,
+  serverTimestamp, Timestamp
 } from "firebase/firestore";
 
 const HID = "Abcdefghij0123456789";
@@ -198,6 +199,30 @@ test("a membership record cannot carry extra fields or be edited", async () => {
   await assertFails(setDoc(doc(kid, "households", HID, "members", "kid"), { code: CODE, joinedAt: NOW, role: "owner" }));
   await join(kid, "kid");
   await assertFails(updateDoc(doc(kid, "households", HID, "members", "kid"), { code: CODE2 }));
+});
+
+test("a device stamps its own last seen, by the server's clock and nothing else", async () => {
+  await startBatch(as("mom"), "mom");
+  const kid = as("kid");
+  await join(kid, "kid");
+  const mine = doc(kid, "households", HID, "members", "kid");
+  await assertSucceeds(updateDoc(mine, { lastSeen: serverTimestamp() }));
+  await assertSucceeds(updateDoc(mine, { lastSeen: serverTimestamp() }));
+  await assertFails(updateDoc(mine, { lastSeen: Timestamp.fromDate(new Date("2030-01-01")) }));
+  await assertFails(updateDoc(mine, { lastSeen: NOW }));
+  await assertFails(updateDoc(mine, { lastSeen: serverTimestamp(), code: CODE2 }));
+  await assertFails(updateDoc(mine, { lastSeen: serverTimestamp(), joinedAt: NOW.replace("12", "13") }));
+  await assertFails(updateDoc(mine, { lastSeen: serverTimestamp(), role: "owner" }));
+  // Not another phone's, not a stranger's, and not a phone that has left.
+  await assertFails(updateDoc(doc(as("mom"), "households", HID, "members", "kid"), { lastSeen: serverTimestamp() }));
+  await assertFails(updateDoc(doc(as("eve"), "households", HID, "members", "mom"), { lastSeen: serverTimestamp() }));
+  await deleteDoc(mine);
+  await assertFails(setDoc(mine, { lastSeen: serverTimestamp() }, { merge: true }));
+});
+
+test("a legacy member stamps its last seen too", async () => {
+  await seedLegacy();
+  await assertSucceeds(updateDoc(doc(as("dad"), "households", "charge", "members", "dad"), { lastSeen: serverTimestamp() }));
 });
 
 /* ---------------- members ---------------- */
