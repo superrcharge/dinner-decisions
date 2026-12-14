@@ -224,3 +224,29 @@ export async function connectAccount(page, chain, chainName, zip, storeName) {
 export function noErrors(...pages) {
   for (const p of pages) expect(p.errors, "script errors on the page").toEqual([]);
 }
+
+/* ---- paying for Easy Mode ---- */
+
+// Subscribing opens with config/billing; until then Manage offers the beta.
+// null takes the switch away again.
+export async function billingOpen(open) {
+  const r = await fetch(EMU + "/config/billing", {
+    method: open === null ? "DELETE" : "PATCH",
+    headers: { Authorization: "Bearer owner", "Content-Type": "application/json" },
+    body: open === null ? undefined : JSON.stringify({ fields: { open: { booleanValue: open } } })
+  });
+  if (!r.ok) throw new Error("billing config " + r.status);
+}
+
+// The pretend Stripe and Google Play (tests/fake-billing.mjs).
+export const BILLING = "http://127.0.0.1:5196";
+export const billingCalls = async () => (await fetch(BILLING + "/_calls")).json();
+// A Google Play purchase the pretend Play will vouch for, made out to a family.
+export const playPurchase = (token, hid, basePlan = "monthly") =>
+  fetch(BILLING + "/_play", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token, hid, basePlan }) });
+export async function planOf(hid) {
+  const d = await stored(`households/${hid}/billing/plan`);
+  if (!d) return null;
+  const f = d.fields;
+  return { status: f.status.stringValue, source: f.source.stringValue, interval: f.interval.stringValue, renews: f.renews.booleanValue };
+}

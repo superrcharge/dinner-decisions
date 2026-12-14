@@ -38,6 +38,12 @@ export default defineConfig({
       reuseExistingServer: true
     },
     {
+      // The pretend Stripe and Google Play, for paying for Easy Mode.
+      command: "node tests/fake-billing.mjs 5196",
+      url: "http://127.0.0.1:5196/_calls",
+      reuseExistingServer: true
+    },
+    {
       // The pretend recipe website that Import a recipe reads.
       command: "node tests/fake-recipes.mjs 5197",
       url: "http://127.0.0.1:5197/_calls",

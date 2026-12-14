@@ -410,6 +410,30 @@ test("no phone can give its family Plus, or change it", async () => {
   await assertFails(deleteDoc(doc(mom, ...PLAN)));
 });
 
+test("any phone can see whether subscribing is open, and none can open it or see who paid", async () => {
+  await startBatch(as("mom"), "mom");
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, "config", "billing"), { open: true });
+    await setDoc(doc(db, "config", "plusBeta"), { cap: 10, hids: [HID] });
+    await setDoc(doc(db, "billingCustomers", "cus_123"), { hid: HID });
+    await setDoc(doc(db, "playPurchases", "abc"), { hid: HID });
+    await setDoc(doc(db, "households", HID, "private", "billing"), { customer: "cus_123", subscription: "sub_1" });
+  });
+  const mom = as("mom");
+  await assertSucceeds(getDoc(doc(mom, "config", "billing")));
+  await assertSucceeds(getDoc(doc(as("eve"), "config", "billing")));
+  await assertFails(getDoc(doc(anon(), "config", "billing")));
+  await assertFails(getDocs(collection(mom, "config")));
+  await assertFails(setDoc(doc(mom, "config", "billing"), { open: false }));
+  await assertFails(getDoc(doc(mom, "config", "plusBeta")));
+  await assertFails(getDoc(doc(mom, "billingCustomers", "cus_123")));
+  await assertFails(setDoc(doc(mom, "billingCustomers", "cus_999"), { hid: HID }));
+  await assertFails(getDoc(doc(mom, "playPurchases", "abc")));
+  await assertFails(getDoc(doc(mom, "households", HID, "private", "billing")));
+  await assertFails(setDoc(doc(mom, "households", HID, "private", "billing"), { trialUsed: false }));
+});
+
 test("a stranger or another family cannot see or touch a family's Plus, stores or remembered products", async () => {
   await startBatch(as("mom"), "mom");
   await startBatch(as("bob"), "bob", HID2, CODE2);

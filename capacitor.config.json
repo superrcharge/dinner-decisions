@@ -7,7 +7,19 @@
     "allowMixedContent": false
   },
   "ios": {
-    "contentInset": "never"
+    "contentInset": "never",
+    "includePlugins": [
+      "@capacitor-firebase/app-check",
+      "@capacitor-firebase/messaging",
+      "@capacitor/app",
+      "@capacitor/browser",
+      "@capacitor/filesystem",
+      "@capacitor/haptics",
+      "@capacitor/local-notifications",
+      "@capacitor/share",
+      "@capacitor/splash-screen",
+      "@capawesome/capacitor-age-signals"
+    ]
   },
   "experimental": {
     "ios": {

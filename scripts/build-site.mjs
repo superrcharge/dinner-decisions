@@ -54,7 +54,7 @@ if (links.appleTeamId || (links.androidCertSha256 || []).length) mkdirSync(OUT +
 if (links.appleTeamId) {
   if (!/^[A-Z0-9]{10}$/.test(links.appleTeamId)) throw new Error("appleTeamId should be 10 letters and digits");
   writeFileSync(OUT + "/.well-known/apple-app-site-association", JSON.stringify({
-    applinks: { details: [{ appIDs: [links.appleTeamId + "." + APP_ID], components: [{ "/": "/", "#": "join=*" }, { "/": "/", "#": "meal=*" }] }] }
+    applinks: { details: [{ appIDs: [links.appleTeamId + "." + APP_ID], components: [{ "/": "/", "#": "join=*" }, { "/": "/", "#": "meal=*" }, { "/": "/", "#": "plus=*" }] }] }
   }, null, 2) + "\n");
   copied.push(".well-known/apple-app-site-association");
 }

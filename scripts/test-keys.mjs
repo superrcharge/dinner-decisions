@@ -25,6 +25,10 @@ fs.writeFileSync("functions/.secret.local",
   'WALMART_PRIVATE_KEY="' + privateKey.trim().replace(/\n/g, "\\n") + '"\n' +
   "KROGER_CLIENT_ID=test-kroger-app\n" +
   "KROGER_CLIENT_SECRET=test-kroger-secret\n" +
-  "KROGER_TOKEN_KEY=" + crypto.randomBytes(32).toString("base64") + "\n");
+  "KROGER_TOKEN_KEY=" + crypto.randomBytes(32).toString("base64") + "\n" +
+  // The pretend Stripe (tests/fake-billing.mjs) expects this key and signs
+  // its webhooks with this secret.
+  "STRIPE_SECRET_KEY=sk_test_fake_billing\n" +
+  "STRIPE_WEBHOOK_SECRET=whsec_test_fake_billing\n");
 // Not under test-results/, which Playwright empties when it starts.
 fs.writeFileSync(path.join(os.tmpdir(), "dinner-decisions-fake-walmart.pem"), publicKey);

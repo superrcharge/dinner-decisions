@@ -105,6 +105,17 @@ service cloud.firestore {
       allow delete: if resource == null || isMember(resource.data.hid);
     }
 
+    // Whether families can subscribe to Easy Mode yet ({ open: true }). Any
+    // phone may read it; only the server's owner writes it.
+    match /config/billing {
+      allow get: if signedIn();
+      allow list, write: if false;
+    }
+
+    // Everything else about paying is the server's alone: which family a
+    // Stripe customer or a Google Play purchase belongs to has no rule, so no
+    // phone can read or write it (billingCustomers, playPurchases).
+
     match /households/{hid} {
 
       // A joining device reads the name here to show which family it is about

@@ -8,6 +8,9 @@ This file is kept by hand: add to "Next" with every change a family would notice
 
 ## Next
 
+### Added
+- Paying for Easy Mode, built but switched off until subscribing opens: $2.99 a month or $24.99 a year for the whole family, the first 7 days free. On the website and in the iPhone app it opens Stripe's checkout page; in the Android app, Google Play's. Manage Subscription changes or cancels it, and deleting the family cancels it too. Until it opens, Manage offers the free beta as before.
+
 ### Changed
 - Website only: the Content Security Policy is now enforced rather than only reported, so the page runs only its own script and loads only from the addresses it uses.
 

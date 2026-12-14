@@ -389,16 +389,49 @@
          day set the effective date at the top of this page and of the privacy
          policy, and change currentPolicy() in index.html to the same date, so
          every family sees the "updated" line. -->
-    <!-- PAID TIER: add a "Paid plans" section here (and renumber), covering:
-         what the paid plan includes; price and billing period shown before
-         purchase; billing through Stripe Managed Payments (Stripe as merchant
-         of record and its terms); automatic renewal, with the clear and
-         conspicuous disclosure and easy online cancellation that automatic
-         renewal laws require (North Carolina N.C.G.S. 75-41, California's
-         Automatic Renewal Law and others); free-trial terms if any; refunds;
-         price changes with advance notice; taxes; and what happens to the
-         family's data if a subscription ends. Add the affiliate commission
-         disclosure for grocery partners (FTC Endorsement Guides). -->
+    <!-- PAID TIER, DRAFT FOR THE ATTORNEY. Goes live the day subscribing
+         opens (config/billing open, store/README.md "Paying for Easy Mode").
+         On that day: replace section 7 above with the text below, change "is
+         a free tool" in the short version to "is free to use, with a paid
+         plan, Easy Mode", set the effective date, and bump currentPolicy() in
+         index.html so every family sees the "updated" line.
+         The app shows the price, the renewal and how to cancel right above
+         the Subscribe buttons (#plusTerms in index.html); keep the two the same.
+         Still to settle with the attorney: what happens to families in the
+         free beta (moved to a trial, a grace period, or kept free), the
+         refund wording against Stripe's and Google's own policies, and
+         whether 75-41's written-notice rules need an email before renewal of
+         a yearly plan (Stripe can send one; it is off today).
+
+    <h2 id="free">7. The service is free, and Easy Mode is a paid plan</h2>
+    <p>Dinner Decisions is free to use, and there are no ads.</p>
+    <p><strong>Dinner Decisions: Easy Mode</strong>, which sends your shopping list to a store, is a paid plan for the whole family.
+    One subscription covers every phone in the family.</p>
+    <h3>Price and renewal</h3>
+    <p>Easy Mode costs $2.99 a month or $24.99 a year, plus any sales tax where it applies.
+    The app shows the price, how often you are billed, and how to cancel before you subscribe.
+    A family's first subscription starts with 7 days free; if you cancel before the free days end, you are not charged.
+    <strong>Your subscription renews automatically at the end of each month or year, at the price shown, until you cancel it.</strong></p>
+    <h3>Who bills you</h3>
+    <p>On the website and in the iPhone app, you pay on a checkout page run by Stripe, which sells the subscription to you as the merchant of record through its Link service, and its own terms apply to the payment.
+    Your card statement shows a charge from Link.
+    In the Android app, you pay through Google Play, and Google Play's terms apply to the payment.
+    We never see or store your card number.</p>
+    <h3>Cancelling</h3>
+    <p>You can cancel anytime, online, in a few taps: in the Manage tab, under Manage Subscription.
+    A subscription bought in the Android app is cancelled in Google Play, which Manage Subscription opens.
+    Easy Mode stays on until the end of the month or year you have paid for, and is not charged again.
+    Deleting your family also cancels its subscription.</p>
+    <h3>Refunds</h3>
+    <p>Payments are not refunded for the unused part of a month or year, except where the law requires it.
+    If something went wrong, write to us at <a href="mailto:hello@dinnerdecisions.app">hello@dinnerdecisions.app</a> and we will look at it.
+    Google Play's own refund rules also apply to purchases made through it.</p>
+    <h3>Price changes</h3>
+    <p>If the price changes, we will tell you in the app at least 30 days before your next renewal at the new price, and you can cancel before then.</p>
+    <h3>If something goes wrong</h3>
+    <p>Easy Mode depends on the stores it sends lists to.
+    If a store changes or stops its service, that part of Easy Mode may stop working while we fix it or for good; if Easy Mode stops entirely, we will end the subscriptions and refund the unused part.</p>
+    -->
 
     <h2 id="others">8. Services we rely on</h2>
     <p>The service runs on Google Firebase, and its share and print buttons use your phone's own share sheet and printer.

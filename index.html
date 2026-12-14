@@ -1533,6 +1533,17 @@
 
   .plus-hint { margin-top: 10px; }
 
+  .plus-terms { margin-top: 10px; }
+
+  .plus-plans {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 12px;
+  }
+
+  .plus-note { font-weight: 600; }
+
   .plus-error {
     color: var(--warm);
     font-size: 13px;
@@ -1926,7 +1937,8 @@
     saveTimers: {},     // person id -> that person's pending vote write
     pendingPicks: {},   // person id -> picks tapped but not yet written
     openMeals: {},      // the meal whose ingredient panel is expanded, in Manage (one at a time)
-    plus: null,         // billing/plan: { status } while the family has Easy Mode
+    plus: null,         // billing/plan while the family has Easy Mode: { status, source, interval, until, renews, pastDue, trialUntil }
+    billingOpen: false, // config/billing: whether families can subscribe yet
     stores: {},         // stores/<chain>: the store the family picked at each chain
     links: {},          // links/<chain>: true while the family is signed in to that store account
     sheetOpen: false
@@ -3413,6 +3425,19 @@
     $("tab-manage").hidden = !S.admin;
     $("managerBtn").hidden = S.admin;
 
+    if (RETURN_FROM_PAY && S.admin && !S.sheetOpen) {
+      RETURN_FROM_PAY = "";
+      selectTab("manage");
+      if (PAY.returning) {
+        setTimeout(function () {
+          if (!PAY.returning) return;
+          PAY.returning = false;
+          renderPlus();
+          plusError("Easy Mode has not turned on yet. If you were charged, write to hello@dinnerdecisions.app and we will sort it out.");
+        }, 90000);
+      }
+    }
+
     if (RETURN_TO_ACCOUNTS && S.admin && hasPlus() && !S.sheetOpen) {
       RETURN_TO_ACCOUNTS = false;
       openAccounts();
@@ -4299,7 +4324,9 @@
     openDialog("Delete family",
       '<h2 class="dialog-title">Delete ' + esc(S.hname) + "?</h2>" +
       '<div class="menu-note">This deletes every meal, vote, name and ingredient for everyone, on every phone. ' +
-      "It cannot be undone.</div>" +
+      "It cannot be undone." + (S.plus && S.plus.status === "active"
+        ? " The Easy Mode subscription is cancelled too, and nothing more is charged."
+        : "") + "</div>" +
       '<div class="menu-stack">' +
       '<input type="text" id="deleteConfirm" placeholder="Type ' + esc(S.hname) + ' to confirm" autocomplete="off" maxlength="40">' +
       '<button class="btn btn-danger" id="deleteGo" type="button" disabled>Delete for everyone</button>' +
@@ -5080,21 +5107,174 @@
     $("plusHead").hidden = box.hidden = !easyModeHere();
     if (!easyModeHere()) return;
     var on = hasPlus();
+    var paid = on && S.plus.status === "active";
     var ready = on ? readyChains().length : 0;
-    var shown = on + "|" + ready;
+    var offer = !on && S.billingOpen ? payWay() : "";
+    var shown = [on, ready, S.billingOpen, offer, paid ? JSON.stringify(S.plus) : "", PAY.returning].join("|");
     if (plusShown === shown && box.innerHTML) return;
     plusShown = shown;
-    box.innerHTML = on
-      ? '<div class="rows"><div class="row"><div class="row-name">Easy Mode <span class="row-sub row-note">on</span></div>' +
-        '<div class="row-actions"><button class="btn btn-quiet btn-tiny" id="plusLeave" type="button">Leave Easy Mode</button></div></div>' +
-        '<div class="row"><div class="row-name">Store accounts <span class="row-sub row-note">' + (ready ? ready + " connected" : "none connected") + "</span></div>" +
-        '<div class="row-actions"><button class="btn btn-quiet btn-tiny" type="button" data-accounts="1">Store Accounts</button></div></div>' +
-        "</div>" +
-        '<p class="hint plus-hint">The cart button is on the Shopping tab, beside Print and Share.</p>' +
-        '<div class="plus-error" id="plusError" role="alert"></div>'
-      : '<p class="hint">Send the week&rsquo;s shopping list straight to your grocery store&rsquo;s cart, for pickup or delivery. Free while it&rsquo;s being tested.</p>' +
-        '<button class="btn btn-primary" id="plusJoin" type="button">Try Easy Mode</button>' +
+    if (!on) {
+      box.innerHTML = '<p class="hint">Send the week&rsquo;s shopping list straight to your grocery store&rsquo;s cart, for pickup or delivery.' +
+        (S.billingOpen ? "" : " Free while it&rsquo;s being tested.") + "</p>" +
+        (PAY.returning ? '<p class="hint plus-note" id="plusFinishing">Payment received. Easy Mode turns on in a moment.</p>' : "") +
+        (!S.billingOpen ? '<button class="btn btn-primary" id="plusJoin" type="button">Try Easy Mode</button>'
+          : offer ? '<p class="hint plus-terms" id="plusTerms">$2.99 a month or $24.99 a year, plus tax where it applies. A family&rsquo;s first 7 days are free. ' +
+              "It renews automatically until you cancel. Cancel anytime under Manage Subscription here; Easy Mode stays on to the end of the time you paid for.</p>" +
+              '<div class="plus-plans"><button class="btn btn-primary" id="plusMonth" type="button">Subscribe Monthly</button>' +
+              '<button class="btn btn-quiet" id="plusYear" type="button">Subscribe Yearly</button></div>'
+          : '<p class="hint" id="plusUpdate">Update Dinner Decisions to subscribe in this app.</p>') +
         '<div class="plus-error" id="plusError" role="alert"></div>';
+      return;
+    }
+    var manage = manageWay();
+    box.innerHTML = '<div class="rows"><div class="row"><div class="row-name">Easy Mode <span class="row-sub row-note">on</span></div>' +
+        '<div class="row-actions">' + (!paid ? '<button class="btn btn-quiet btn-tiny" id="plusLeave" type="button">Leave Easy Mode</button>'
+          : manage ? '<button class="btn btn-quiet btn-tiny" id="plusManage" type="button">Manage Subscription</button>' : "") + "</div></div>" +
+      '<div class="row"><div class="row-name">Store accounts <span class="row-sub row-note">' + (ready ? ready + " connected" : "none connected") + "</span></div>" +
+      '<div class="row-actions"><button class="btn btn-quiet btn-tiny" type="button" data-accounts="1">Store Accounts</button></div></div>' +
+      "</div>" +
+      (paid ? '<p class="hint plus-hint" id="plusPlan">' + esc(planLine(S.plus)) + "</p>" : "") +
+      (paid && !manage ? '<p class="hint plus-hint" id="plusElsewhere">' + esc(elsewhereLine(S.plus.source)) + "</p>" : "") +
+      '<p class="hint plus-hint">The cart button is on the Shopping tab, beside Print and Share.</p>' +
+      '<div class="plus-error" id="plusError" role="alert"></div>';
+  }
+
+  /* ---- paying for Easy Mode ---- */
+
+  // On the website and in the iPhone app a family pays with Stripe, on
+  // Stripe's own page; in the Android app, with Google Play. Either way the
+  // server checks the payment and writes billing/plan, which every phone in
+  // the family is listening to, so Easy Mode turns on everywhere at once.
+  var PLAY_PRODUCT = "easy_mode";
+  var PLAY_PLANS = { month: "monthly", year: "yearly" };
+  var PAY = { returning: false, browser: false };
+
+  function nativePurchases() { return nativePlugin("NativePurchases"); }
+
+  function platform() {
+    return isNativeApp() ? window.Capacitor.getPlatform() : "web";
+  }
+
+  // How this phone pays: "stripe" or "play", or "" for an Android app built
+  // before it could take Google Play payments.
+  function payWay() {
+    var p = platform();
+    if (p === "web" || p === "ios") return "stripe";
+    if (p === "android") return nativePurchases() ? "play" : "";
+    return "";
+  }
+
+  // Where this phone can change or cancel the family's subscription: where
+  // it was bought. A Stripe subscription is managed on Stripe's page from
+  // the website or the iPhone app; a Google Play one in Google Play.
+  function manageWay() {
+    var p = platform();
+    if (!S.plus || S.plus.status !== "active") return "";
+    if (S.plus.source === "stripe" && (p === "web" || p === "ios")) return "stripe";
+    if (S.plus.source === "play" && p === "android") return "play";
+    return "";
+  }
+
+  function elsewhereLine(source) {
+    return source === "play"
+      ? "This subscription was bought through Google Play. Change or cancel it in Google Play on the Android phone that bought it."
+      : "This subscription was bought on dinnerdecisions.app. Change or cancel it there, under Manage.";
+  }
+
+  function shortDate(isoText) {
+    var d = new Date(isoText);
+    if (isNaN(d)) return "";
+    var opts = { month: "short", day: "numeric" };
+    if (d.getFullYear() !== new Date().getFullYear()) opts.year = "numeric";
+    return d.toLocaleDateString(undefined, opts);
+  }
+
+  function planLine(plan) {
+    var every = plan.interval === "year" ? "yearly" : "monthly";
+    if (plan.pastDue) return "The last payment did not go through. Update the card under Manage Subscription.";
+    if (plan.trialUntil && plan.renews) return "Free until " + shortDate(plan.trialUntil) + ", then billed " + every + ".";
+    if (!plan.renews) return "Ends " + shortDate(plan.until) + ". It will not renew.";
+    return "Renews " + every + " on " + shortDate(plan.until) + ".";
+  }
+
+  // Easy Mode has just turned on: whatever payment page this phone opened
+  // over the app is done with.
+  function planChanged() {
+    if (!hasPlus()) return;
+    PAY.returning = false;
+    if (PAY.browser) {
+      PAY.browser = false;
+      var b = nativeBrowser();
+      if (b) b.close().catch(function () {});
+    }
+  }
+
+  function subscribe(interval) {
+    var id = interval === "year" ? "plusYear" : "plusMonth";
+    var b = $(id);
+    if (!b || b.disabled) return;
+    if (!S.db || !S.uid) return plusError("Can’t reach Dinner Decisions right now. Check your connection and try again.");
+    plusError("");
+    busy(id, true, "Opening…");
+    var done = function () { busy(id, false); };
+    var failed = function (e) {
+      console.warn("subscribe failed", e);
+      done();
+      plusError(callText(e));
+    };
+    if (payWay() === "play") return buyOnPlay(interval).then(done, failed);
+    callable("billingCheckout")({ hid: S.hid, interval: interval, app: platform() === "ios" }).then(function (r) {
+      var url = r.data && r.data.url;
+      if (!url) throw new Error("no checkout page");
+      done();
+      // The website goes to Stripe's page and comes back with #plus=done.
+      // The iPhone app hands it to Safari, as Apple asks of a page that
+      // takes payment outside the App Store; Stripe's return link opens the
+      // app again.
+      location.href = url;
+    }).catch(failed);
+  }
+
+  // Google Play's own purchase sheet. The purchase carries the family's id,
+  // so the server can tell whose it is even if this phone never reports it;
+  // the server checks it with Google and acknowledges it.
+  function buyOnPlay(interval) {
+    return nativePurchases().purchaseProduct({
+      productIdentifier: PLAY_PRODUCT,
+      planIdentifier: PLAY_PLANS[interval],
+      productType: "subs",
+      appAccountToken: S.hid,
+      autoAcknowledgePurchases: false
+    }).then(function (t) {
+      var token = t && (t.purchaseToken || t.transactionId);
+      if (!token) throw new Error("no purchase token");
+      return callable("playVerify")({ hid: S.hid, token: token });
+    }).catch(function (e) {
+      // Closing Google Play's sheet is not an error worth showing.
+      if (/cancel/i.test(String((e && (e.code || e.message)) || ""))) return;
+      throw e;
+    });
+  }
+
+  function manageSubscription() {
+    var b = $("plusManage");
+    if (!b || b.disabled) return;
+    plusError("");
+    if (manageWay() === "play") {
+      var url = "https://play.google.com/store/account/subscriptions?sku=" + PLAY_PRODUCT + "&package=app.dinnerdecisions";
+      var browser = nativeBrowser();
+      if (browser) browser.open({ url: url }).catch(function (e) { console.warn("Play did not open", e); });
+      return;
+    }
+    busy("plusManage", true, "Opening…");
+    callable("billingPortal")({ hid: S.hid }).then(function (r) {
+      busy("plusManage", false);
+      if (r.data && r.data.url) location.href = r.data.url;
+    }, function (e) {
+      console.warn("portal failed", e);
+      busy("plusManage", false);
+      plusError(callText(e));
+    });
   }
 
   function joinPlus() {
@@ -5799,7 +5979,7 @@
     var hit = ev.target.closest
       ? ev.target.closest("#whoBtn,#showAddName,#sheetBackdrop,#personAdd,#clearBtn,#refreshBtn,#updateBtn,#managerBtn,#managePinGo,#stopManagingBtn,#addBtn,#manageAddBtn,#tab-pick,#tab-shop,#tab-manage," +
           "#welcomeStart,#welcomeJoin,#startGo,#joinGo,#dlgCancel,#dlgClose,#inviteBtn,#shareInvite,#copyCode,#manageInvite,#manageNewCode,#newCodeGo,#leaveFamily,#leaveGo,#removeMealGo,#deleteFamily,#deleteGo,#starterBtn,#sharePlan,#shareBuy,#printBuy,#moveRetry,#moveJoin,#movedCopy," +
-          "#plusJoin,#plusLeave,#plusLeaveGo,#storeBuy,#storeFind,#storeCart,#storeShare,#storePrint,#storeSignIn,#storeSignInGo,#storeAdd,#importBtn,#importGo,#importSave")
+          "#plusJoin,#plusLeave,#plusLeaveGo,#plusMonth,#plusYear,#plusManage,#storeBuy,#storeFind,#storeCart,#storeShare,#storePrint,#storeSignIn,#storeSignInGo,#storeAdd,#importBtn,#importGo,#importSave")
       : null;
     var id = hit ? hit.id : ev.target.id;
 
@@ -5823,6 +6003,9 @@
     if (id === "printBuy") return printBuy();
     if (id === "plusJoin") return joinPlus();
     if (id === "plusLeave") return openLeavePlus();
+    if (id === "plusMonth") return subscribe("month");
+    if (id === "plusYear") return subscribe("year");
+    if (id === "plusManage") return manageSubscription();
     if (id === "plusLeaveGo") return submitLeavePlus();
     if (id === "storeBuy") return openStore();
     if (id === "storeShare") return shareList();
@@ -5957,6 +6140,7 @@
     S.localPicks = [];
     S.meId = null;
     S.plus = null;
+    S.billingOpen = false;
     S.stores = {};
     S.links = {};
     ACCT.zip = "";
@@ -6031,9 +6215,20 @@
 
     S.subs.push(root.collection("billing").doc("plan").onSnapshot(function (snap) {
       var d = snap.exists ? (snap.data() || {}) : null;
-      S.plus = d ? { status: str(d.status) } : null;
+      S.plus = d ? {
+        status: str(d.status), source: str(d.source), interval: str(d.interval), until: str(d.until),
+        renews: d.renews !== false, pastDue: d.pastDue === true, trialUntil: str(d.trialUntil)
+      } : null;
+      planChanged();
       render();
     }, function (e) { console.warn("plan subscription ended", e); lostAccess(e); }));
+
+    // Whether subscribing is open yet: until it is, Manage offers the free
+    // beta. Written only by the server's owner.
+    S.subs.push(db.collection("config").doc("billing").onSnapshot(function (snap) {
+      S.billingOpen = snap.exists && (snap.data() || {}).open === true;
+      render();
+    }, function (e) { console.warn("billing config unavailable", e); }));
 
     S.subs.push(root.collection("stores").onSnapshot(function (snap) {
       var all = {};
@@ -6114,6 +6309,17 @@
   // the sign-in shows, once this phone's family and Manage are known.
   var RETURN_TO_ACCOUNTS = location.hash === "#accounts";
   if (RETURN_TO_ACCOUNTS) {
+    try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {}
+  }
+
+  // Back from Stripe's checkout page: #plus=done once paid, #plus=cancel
+  // when the family went back without paying; #plus=manage from Stripe's
+  // page for changing or cancelling. Each time Manage opens,
+  // where Easy Mode shows; after paying it says Easy Mode is on its way,
+  // until the server has heard from Stripe.
+  var RETURN_FROM_PAY = /^#plus=(done|cancel|manage)$/.test(location.hash) ? location.hash.slice(6) : "";
+  if (RETURN_FROM_PAY) {
+    PAY.returning = RETURN_FROM_PAY === "done";
     try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {}
   }
 
