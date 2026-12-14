@@ -8,6 +8,9 @@ This file is kept by hand: add to "Next" with every change a family would notice
 
 ## Next
 
+### Changed
+- Website only: the Content Security Policy is now enforced rather than only reported, so the page runs only its own script and loads only from the addresses it uses.
+
 ### Fixed
 
 - Import a recipe keeps the whole ingredient for lines like "boneless, skinless chicken breasts", "2 and 1/4 cups flour" and "4 tablespoons plus 1/3 cup olive oil".

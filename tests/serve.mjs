@@ -5,8 +5,8 @@
 //
 // The headers differ from the live site in two ways, both so the tests
 // prove more, not less:
-//   - the full Content Security Policy is enforced here, where the live site
-//     may still only report on it (scripts/csp.mjs, POLICY_HEADER);
+//   - the Content Security Policy (scripts/csp.mjs, POLICY_HEADER) is the
+//     live one plus the local addresses below;
 //   - the page may also reach, and frame, the local emulators and pretend
 //     stores (127.0.0.1 and localhost, any port).
 // Pages are served with plain line endings, as the site build publishes them.
