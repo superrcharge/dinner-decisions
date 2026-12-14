@@ -363,7 +363,7 @@
       </div>
       <div>
         <dt>Dates and times</dt>
-        <dd>When a family, meal or vote was created or changed, and when a phone joined.</dd>
+        <dd>When a family, meal or vote was created or changed, when a phone joined, and the last day each phone opened the app.</dd>
       </div>
     </dl>
     <p>Please do not type anything sensitive into the app, such as health details, addresses or account numbers.
@@ -529,7 +529,7 @@
     We look at a family's data only when we need to fix a problem, when you ask us to help, or when the law requires it.</p>
     <p>Two automatic jobs also read the database every day.
     One makes the backups described below.
-    The other counts how many families and phones use the app, listing each family by its name, when it started and how many phones it has; it does not read first names, meals or votes.</p>
+    The other counts how many families and phones use the app, listing each family by its name, when it started, how many phones it has and how many of them opened the app in the past 30 days; it does not read first names, meals or votes.</p>
 
     <h2 id="children">Children</h2>
     <p>Dinner Decisions is made for adults running a household.
@@ -550,6 +550,8 @@
       <li><strong>When a phone leaves</strong> a family, that phone is taken off the family's list of phones, its notification address is deleted if it had one, and the copy kept on the phone is cleared.
       The family's own data stays, because the rest of the family still uses it.</li>
       <li><strong>When a phone uses Delete My Data</strong>, it leaves the family as above, and the name it was picking as is deleted with every vote made under that name, and so is the phone's anonymous device id.</li>
+      <li><strong>A phone that has not opened the app for 30 days</strong>, such as an old phone, or a browser whose data was cleared, may be taken off its family's list of phones.
+      Nothing of the family's own data is removed. If that phone is ever used again, it asks for the invite code to rejoin.</li>
       <li><strong>The anonymous device id</strong> is no longer connected to any family once its phone has left or its family has been deleted.
       It can remain in Firebase Authentication as a bare id, with nothing else attached, until it is removed.
       When an id is deleted, Google removes it from its systems within 180 days.</li>
