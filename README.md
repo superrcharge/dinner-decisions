@@ -341,6 +341,10 @@ Every phone in a family then shows one line saying the policy was updated, with 
 **Deletion requests by email.** Someone who has lost access to their family can ask hello@dinnerdecisions.app to delete it.
 The private `admin/delete-family.mjs` finds the family by name or invite code, lists what it would delete, and deletes it with `--apply`; its header is the runbook, including how to check the request really comes from that family.
 
+**Devices that are gone.** A reinstall, a cleared browser, Safari next to the home-screen app, or the move from the old address each leave a device behind in the family's `members`, so the device count only ever grows.
+Each phone stamps its own `lastSeen` at most once a day, and the private `admin/devices.mjs` lists every family's devices with that date; `prune` lists the ones not seen in 30 days and removes them with `--apply`.
+It waits until the stamps have been live for the whole 30 days, and it never empties a family.
+
 **Search.** `robots.txt` lets every crawler in and points at `sitemap.xml`, which lists every public page.
 `index.html` carries the page title and description shown in search results, a canonical link to `dinnerdecisions.app`, structured data describing the app, and the link preview card (Open Graph tags and `icons/og-image.png`) shown when a link is texted or posted.
 Google Search Console, verified by a DNS record at Cloudflare, shows which searches find the site without adding any tracking to it.
@@ -549,7 +553,7 @@ Everything hangs off a household, so the app touches only two top-level collecti
 | `invites` | the invite code | `hid`, `createdAt`. `get` for any signed-in device; **`list` is denied**. Created only alongside the household's real code, and replaced whenever the code is |
 | `households` | 20 random characters (`charge` is a surname slug from before) | `name`, `createdBy`, `createdAt`. `get` is allowed so a joining phone can show the family's name; **`list` is denied**, so the ids cannot be enumerated |
 | `households/<hid>/private` | `join` | one field, `code`. Readable by members only; written only with its invite. Any other document under `private/` is closed to every client |
-| `households/<hid>/members` | anonymous uid | `code`, `joinedAt`. One per admitted device; never editable. Deleted to leave, or by another member to remove a phone |
+| `households/<hid>/members` | anonymous uid | `code`, `joinedAt`, `lastSeen`. One per admitted device. Only the device itself may change it, and only `lastSeen`, to the server's time: the app stamps it at most once a day when it opens or comes back to the front, so the devices that are gone (a reinstall, a cleared browser, the old address) can be found and removed. Deleted to leave, or by another member to remove a phone |
 | `households/<hid>/meals` | slug of the name | the master list. Optional `icon` field overrides the matched emoji; optional `ingredients` array of up to 20 strings feeds the grocery list |
 | `households/<hid>/suggestions` | slug of the name | typed-in meals awaiting keep or dismiss |
 | `households/<hid>/people` | slug plus a random suffix | the household roster |

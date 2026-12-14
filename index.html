@@ -4909,6 +4909,20 @@
       }, function () { S.checking = false; });
   }
 
+  // At most once a day, tell the family this phone is still in use, so the
+  // phones that are gone (a reinstall, a cleared browser, an old address)
+  // can be told apart and removed. The server's clock stamps it. A refusal
+  // is left to lostAccess: the listeners notice the same thing.
+  function stampSeen() {
+    if (!S.db || !S.hid || !S.uid || OLD_HOST) return;
+    var hid = S.hid;
+    var day = new Date().toDateString();
+    if (LS.get(hid + ".seen") === day) return;
+    S.db.collection("households").doc(hid).collection("members").doc(S.uid)
+      .update({ lastSeen: firebase.firestore.FieldValue.serverTimestamp() })
+      .then(function () { LS.set(hid + ".seen", day); }, function (e) { console.warn("last seen not stamped", e); });
+  }
+
   /* ---------------- starter meals ---------------- */
 
   var STARTERS = [
@@ -6057,6 +6071,7 @@
 
     status("Connected", true);
     render();
+    stampSeen();
   }
 
   // Standalone mode has no address bar and no pull-to-refresh, so a phone on
@@ -6089,6 +6104,8 @@
     // Back after a while: reconnect now, so the family's latest picks and
     // the code show without waiting on a connection that died meanwhile.
     if (hiddenAt && Date.now() - hiddenAt > 30000) wakeNetwork();
+    // A phone on the home screen can stay open for days without reloading.
+    stampSeen();
   });
 
   hydrateFromCache();
