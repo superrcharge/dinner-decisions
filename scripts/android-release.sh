@@ -49,8 +49,11 @@ cd ..
 
 AAB=android/app/build/outputs/bundle/release/app-release.aab
 # A bundle signed by Gradle carries the signature under META-INF; an unsigned
-# one has none, and Play refuses it only after the upload.
-if ! unzip -l "$AAB" | grep -qE 'META-INF/.*\.(RSA|EC|DSA)$'; then
+# one has none, and Play refuses it only after the upload. The listing is read
+# whole first: piped straight into grep -q under pipefail, unzip is cut off
+# once grep matches, and a large bundle (1.4) then reads as unsigned.
+LISTING="$(unzip -l "$AAB")"
+if ! grep -qE 'META-INF/.*\.(RSA|EC|DSA)$' <<<"$LISTING"; then
   echo "The bundle is not signed: $AAB" >&2
   exit 1
 fi
