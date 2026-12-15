@@ -420,6 +420,14 @@ The one thing a browser will not let the agent do is pick the `.aab` from disk: 
 The Firebase CLI on this Mac is signed in since that day, and since the 1.3 release the Android upload key is on the Mac as well, so every step but the iPhone build runs on either machine (the iPhone build needs a Mac).
 `functions/.env` now spells out `RECIPE_LOCAL=0`, because a deploy with nobody at the keyboard stops to ask for any setting it is not given.
 
+## 1.4 release (Dec 15, 2026)
+
+The website and server functions with 1.4's changes went out from the PC on Dec 14, 2026 (the payment functions are deployed but switched off).
+iPhone 1.4 build 1 was made on this Mac on Dec 15, 2026: `mise run ios-test` passed first, then `mise run ios-release` uploaded it.
+The agent made the 1.4 version page through Mike's signed-in Chrome tab (What's New from `listing.md`, build 1 attached, release automatically after approval as for 1.3) and sent it for review: "Waiting for Review" the same morning.
+Driving App Store Connect through Chrome's Apple Events: wrap each script in a function (a `const` left on the page by an earlier script makes the next one fail silently), and pass text with quotes or line breaks through `decodeURIComponent`.
+Not recorded here: whether Android 1.4 (`versionCode` 5) went to Play from the PC.
+
 ## Planned for 1.5: share a recipe page into the app
 
 Decided Dec 12, 2026, to start once 1.3 is live in both stores.
