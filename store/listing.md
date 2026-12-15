@@ -94,6 +94,17 @@ About 1,500 characters.
 
 Each version's notes, newest first; the full list of changes is in CHANGELOG.md.
 
+1.4:
+
+Up to 500 characters on Google Play and 4,000 on the App Store; the same words in both.
+Paying for Easy Mode is in this version but switched off, so the notes leave it out until subscribing opens.
+
+```
+Changed: in Manage, "Start over" now reads "Start this week over".
+Fixed: Import a recipe keeps the whole ingredient on lines like "2 and 1/4 cups flour" and "boneless, skinless chicken breasts".
+Fixed: on iPhone, Easy Mode's store screens work from the first launch.
+```
+
 1.3:
 
 Up to 500 characters on Google Play and 4,000 on the App Store; the same words in both.
@@ -141,7 +152,7 @@ It has no Apple-only wording.
 
 **Release notes**
 
-1.3 and 1.2: the same words as the App Store's What's New above.
+1.4, 1.3 and 1.2: the same words as the App Store's What's New above.
 
 1.0:
 

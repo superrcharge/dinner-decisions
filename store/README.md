@@ -420,10 +420,10 @@ The one thing a browser will not let the agent do is pick the `.aab` from disk: 
 The Firebase CLI on this Mac is signed in since that day, and since the 1.3 release the Android upload key is on the Mac as well, so every step but the iPhone build runs on either machine (the iPhone build needs a Mac).
 `functions/.env` now spells out `RECIPE_LOCAL=0`, because a deploy with nobody at the keyboard stops to ask for any setting it is not given.
 
-## Planned for 1.4: share a recipe page into the app
+## Planned for 1.5: share a recipe page into the app
 
 Decided Dec 12, 2026, to start once 1.3 is live in both stores.
 A person reading a recipe on any website picks Dinner Decisions in the phone's share sheet, and the app opens Import a recipe with that link filled in.
 Android: an intent filter that accepts shared text and links, and a few lines that hand the URL to the page.
 iPhone: a Share Extension (a small native target inside the app, built on the Mac) that passes the URL through a shared app group.
-Both apps ship it together under 1.4; nothing new to declare in either store.
+Both apps ship it together under 1.5; nothing new to declare in either store.
