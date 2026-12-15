@@ -31,7 +31,7 @@
         "auth,firestore,functions",
         "--project",
         "demo-dinner-decisions",
-        "node tests/serve.mjs 5180 & node tests/fake-billing.mjs 5196 & node tests/fake-kroger.mjs 5198 & node tests/fake-walmart.mjs 5199 & node tests/fake-recipes.mjs 5197 & wait"
+        "node -e \"for (const [f, p] of [['serve.mjs','5180'],['fake-billing.mjs','5196'],['fake-kroger.mjs','5198'],['fake-walmart.mjs','5199'],['fake-recipes.mjs','5197']]) require('child_process').spawn(process.execPath, ['tests/' + f, p], { stdio: 'inherit' })\""
       ],
       "port": 5180
     }

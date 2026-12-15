@@ -27,23 +27,32 @@ const sessions = new Map();
 const subs = new Map();
 const play = new Map();
 const calls = { checkouts: [], expired: [], portals: 0, webhooks: [], acknowledged: [], playCancelled: [] };
+// Where the server asks the portal to return (APP_URL in functions/.env.local).
+const APP_RETURN = "http://127.0.0.1:5180/index.html?emu=1#plus=manage";
 let n = 0;
 const id = (prefix) => `${prefix}_${Date.now().toString(36)}${(++n).toString(36)}`;
 const now = () => Math.floor(Date.now() / 1000);
 
-// Stripe's form encoding, read back into objects: a[b][0][c]=x.
+// Stripe's form encoding, read back into objects: a[b][0][c]=x. Built in
+// Maps first, so no key can reach an object's prototype; a level whose keys
+// are all numbers becomes an array.
 function parseForm(text) {
-  const out = {};
+  const root = new Map();
   for (const [k, v] of new URLSearchParams(text)) {
     const path = k.replace(/\]/g, "").split("[");
-    if (path.some((p) => p === "__proto__" || p === "constructor" || p === "prototype")) continue;
-    let at = out;
+    let at = root;
     path.forEach((p, i) => {
-      if (i === path.length - 1) at[p] = v;
-      else at = at[p] = at[p] || (/^\d+$/.test(path[i + 1]) ? [] : {});
+      if (i === path.length - 1) at.set(p, v);
+      else {
+        if (!(at.get(p) instanceof Map)) at.set(p, new Map());
+        at = at.get(p);
+      }
     });
   }
-  return out;
+  const plain = (m) => [...m.keys()].every((k) => /^\d+$/.test(k))
+    ? [...m.entries()].sort((a, b) => a[0] - b[0]).map(([, v]) => (v instanceof Map ? plain(v) : v))
+    : Object.fromEntries([...m.entries()].map(([k, v]) => [k, v instanceof Map ? plain(v) : v]));
+  return plain(root);
 }
 
 async function webhook(type, object) {
@@ -123,9 +132,8 @@ createServer(async (req, res) => {
   }
   if ((m = p.match(/^\/portal\/(cus_\w+)(\/cancel)?$/))) {
     const sub = [...subs.values()].reverse().find((s) => s.customer === m[1] && s.status !== "canceled");
-    // Only back to a page on this machine, as Stripe only returns to the app.
-    const asked = url.searchParams.get("return") || "/";
-    const back = /^http:\/\/(127\.0\.0\.1|localhost):\d+\//.test(asked) || /^\/(?!\/)/.test(asked) ? asked : "/";
+    // Back only to the app's own Manage tab, the one place it returns to.
+    const back = url.searchParams.get("return") === APP_RETURN ? APP_RETURN : "/";
     if (m[2] && req.method === "POST" && sub) {
       sub.cancel_at_period_end = true;
       await webhook("customer.subscription.updated", sub);

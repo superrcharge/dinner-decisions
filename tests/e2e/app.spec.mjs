@@ -727,17 +727,17 @@ test.describe("paying for Easy Mode in the apps", () => {
 
   test("the Android app buys through Google Play: the purchase is made out to the family, checked by the server, and managed in Play", async ({ browser }) => {
     const { ana, hid } = await payingFamily(browser);
-    await expect(ana.locator("#plusTerms")).toContainText("$2.99 a month or $24.99 a year");
+    await expect(ana.locator("#plusMonth")).toHaveText("Subscribe Monthly - $2.99");
 
     // Closing Play's sheet without buying: nothing happens, and no error.
     await ana.click("#plusYear");
-    await expect(ana.locator("#plusYear")).toHaveText("Subscribe Yearly");
+    await expect(ana.locator("#plusYear")).toHaveText("Subscribe Yearly - $24.99");
     await expect(ana.locator("#plusError")).toHaveText("");
     expect(await planOf(hid)).toBeNull();
 
     // The family has not had its free week, so Play is asked for the yearly
     // plan with it.
-    await expect(ana.locator("#plusTerms")).toContainText("A family’s first 7 days are free.");
+    await expect(ana.locator("#plusTerms")).toContainText("Your first 7 days are free.");
     const token = "play-token-" + hid;
     await playPurchase(token, hid, "yearly", "free-trial");
     await ana.evaluate((t) => localStorage.setItem("test.playToken", t), token);
@@ -770,7 +770,7 @@ test.describe("paying for Easy Mode in the apps", () => {
     const { ana, hid } = await payingFamily(browser);
     await usedFreeWeek(hid);
     await expect(ana.locator("#plusTerms")).not.toContainText("free");
-    await expect(ana.locator("#plusTerms")).toContainText("$2.99 a month or $24.99 a year");
+    await expect(ana.locator("#plusMonth")).toHaveText("Subscribe Monthly - $2.99");
     const token = "play-token-" + hid;
     await playPurchase(token, hid);
     await ana.evaluate((t) => localStorage.setItem("test.playToken", t), token);

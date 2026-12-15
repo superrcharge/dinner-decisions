@@ -19,10 +19,9 @@ test("a family subscribes on the website: the first week is free, Easy Mode turn
   // The terms sit right above the buttons, before anything is charged.
   await ana.click("#tab-manage");
   await expect(ana.locator("#plusJoin")).toHaveCount(0);
-  await expect(ana.locator("#plusTerms")).toContainText("$2.99 a month or $24.99 a year, plus tax where it applies.");
-  await expect(ana.locator("#plusTerms")).toContainText("It renews automatically until you cancel.");
-  await expect(ana.locator("#plusMonth")).toHaveText("Subscribe Monthly");
-  await expect(ana.locator("#plusYear")).toHaveText("Subscribe Yearly");
+  await expect(ana.locator("#plusTerms")).toHaveText("Your first 7 days are free. Renews automatically until you cancel. Cancel anytime under Manage Subscription.");
+  await expect(ana.locator("#plusMonth")).toHaveText("Subscribe Monthly - $2.99");
+  await expect(ana.locator("#plusYear")).toHaveText("Subscribe Yearly - $24.99");
   await ana.locator("#plusHead").scrollIntoViewIfNeeded();
   await ana.locator("#plusHead").evaluate((e) => e.scrollIntoView({ block: "center" }));
   await ana.screenshot({ path: "test-results/screens/pay-offer.png" });
@@ -72,7 +71,7 @@ test("a family subscribes on the website: the first week is free, Easy Mode turn
   await expect(ana.locator("#plusMonth")).toBeVisible();
   expect(await planOf(hid)).toBeNull();
   // One free week per family: the offer no longer promises one.
-  await expect(ana.locator("#plusTerms")).toHaveText(/^\$2\.99 a month or \$24\.99 a year, plus tax where it applies\. It renews/);
+  await expect(ana.locator("#plusTerms")).toHaveText(/^Renews automatically until you cancel\./);
   await ana.click("#plusYear");
   await expect(ana.locator("#price")).toHaveText("$24.99 a year");
   await expect(ana.locator("#trial")).toHaveCount(0);
@@ -165,7 +164,7 @@ test("when subscribing opens, the free beta ends: a beta family gets its free we
 
   await billingOpen(true);
   await expect(ana.locator("#plusMonth")).toBeVisible();
-  await expect(ana.locator("#plusTerms")).toContainText("A family’s first 7 days are free.");
+  await expect(ana.locator("#plusTerms")).toContainText("Your first 7 days are free.");
   await expect.poll(() => planOf(hid)).toBeNull();
   await ana.click("#plusMonth");
   await expect(ana.locator("#trial")).toHaveText("7 days free");

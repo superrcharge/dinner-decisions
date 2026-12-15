@@ -1869,7 +1869,7 @@
     <h2 class="section" id="plusHead">Dinner Decisions: Easy Mode</h2>
     <div id="plusBox"></div>
 
-    <p class="eyebrow">Start over</p>
+    <p class="eyebrow">Start this week over</p>
     <button class="btn btn-quiet" id="clearBtn" type="button">Clear this week&rsquo;s votes</button>
 
     <p class="eyebrow">This phone</p>
@@ -5134,14 +5134,14 @@
     plusShown = shown;
     if (!on) {
       box.innerHTML = '<p class="hint">Send the week&rsquo;s shopping list straight to your grocery store&rsquo;s cart, for pickup or delivery.' +
-        (open ? "" : " Free while it&rsquo;s being tested.") + "</p>" +
+        (open ? " One subscription covers everyone in the family." : " Free while it&rsquo;s being tested.") + "</p>" +
         (PAY.returning ? '<p class="hint plus-note" id="plusFinishing">Payment received. Easy Mode turns on in a moment.</p>' : "") +
         (!open ? '<button class="btn btn-primary" id="plusJoin" type="button">Try Easy Mode</button>'
-          : offer ? '<p class="hint plus-terms" id="plusTerms">$2.99 a month or $24.99 a year, plus tax where it applies. ' +
-              (S.freeWeekUsed ? "" : "A family&rsquo;s first 7 days are free. ") +
-              "It renews automatically until you cancel. Cancel anytime under Manage Subscription here; Easy Mode stays on to the end of the time you paid for.</p>" +
-              '<div class="plus-plans"><button class="btn btn-primary" id="plusMonth" type="button">Subscribe Monthly</button>' +
-              '<button class="btn btn-quiet" id="plusYear" type="button">Subscribe Yearly</button></div>'
+          : offer ? '<p class="hint plus-terms" id="plusTerms">' +
+              (S.freeWeekUsed ? "" : "Your first 7 days are free. ") +
+              "Renews automatically until you cancel. Cancel anytime under Manage Subscription.</p>" +
+              '<div class="plus-plans"><button class="btn btn-primary" id="plusMonth" type="button">Subscribe Monthly - $2.99</button>' +
+              '<button class="btn btn-quiet" id="plusYear" type="button">Subscribe Yearly - $24.99</button></div>'
           : '<p class="hint" id="plusUpdate">Update Dinner Decisions to subscribe in this app.</p>') +
         '<div class="plus-error" id="plusError" role="alert"></div>';
       return;
