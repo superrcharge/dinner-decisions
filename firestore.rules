@@ -298,9 +298,9 @@ service cloud.firestore {
       // Easy Mode or a second free week. A phone may delete them only on the
       // way out with the household itself, as with private/join.
       match /billing/{doc} {
-        allow get: if isMember(hid) && doc in ['plan', 'trial'];
+        allow get: if isMember(hid) && doc in ['plan', 'trial', 'tester'];
         allow list, create, update: if false;
-        allow delete: if isMember(hid) && doc in ['plan', 'trial']
+        allow delete: if isMember(hid) && doc in ['plan', 'trial', 'tester']
                       && !existsAfter(/databases/$(database)/documents/households/$(hid));
       }
 

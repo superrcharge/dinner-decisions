@@ -36,6 +36,7 @@ function parseForm(text) {
   const out = {};
   for (const [k, v] of new URLSearchParams(text)) {
     const path = k.replace(/\]/g, "").split("[");
+    if (path.some((p) => p === "__proto__" || p === "constructor" || p === "prototype")) continue;
     let at = out;
     path.forEach((p, i) => {
       if (i === path.length - 1) at[p] = v;
@@ -122,7 +123,9 @@ createServer(async (req, res) => {
   }
   if ((m = p.match(/^\/portal\/(cus_\w+)(\/cancel)?$/))) {
     const sub = [...subs.values()].reverse().find((s) => s.customer === m[1] && s.status !== "canceled");
-    const back = url.searchParams.get("return") || "/";
+    // Only back to a page on this machine, as Stripe only returns to the app.
+    const asked = url.searchParams.get("return") || "/";
+    const back = /^http:\/\/(127\.0\.0\.1|localhost):\d+\//.test(asked) || /^\/(?!\/)/.test(asked) ? asked : "/";
     if (m[2] && req.method === "POST" && sub) {
       sub.cancel_at_period_end = true;
       await webhook("customer.subscription.updated", sub);

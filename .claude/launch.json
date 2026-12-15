@@ -4,7 +4,35 @@
     {
       "name": "local-site",
       "runtimeExecutable": "mise",
-      "runtimeArgs": ["x", "--", "npx", "firebase", "emulators:exec", "--only", "auth,firestore,functions", "--project", "demo-dinner-decisions", "node tests/serve.mjs 5180 & node tests/fake-recipes.mjs 5197 & wait"],
+      "runtimeArgs": [
+        "x",
+        "--",
+        "npx",
+        "firebase",
+        "emulators:exec",
+        "--only",
+        "auth,firestore,functions",
+        "--project",
+        "demo-dinner-decisions",
+        "node tests/serve.mjs 5180 & node tests/fake-recipes.mjs 5197 & wait"
+      ],
+      "port": 5180
+    },
+    {
+      "name": "local-pay",
+      "runtimeExecutable": "mise",
+      "runtimeArgs": [
+        "x",
+        "--",
+        "npx",
+        "firebase",
+        "emulators:exec",
+        "--only",
+        "auth,firestore,functions",
+        "--project",
+        "demo-dinner-decisions",
+        "node tests/serve.mjs 5180 & node tests/fake-billing.mjs 5196 & node tests/fake-kroger.mjs 5198 & node tests/fake-walmart.mjs 5199 & node tests/fake-recipes.mjs 5197 & wait"
+      ],
       "port": 5180
     }
   ]

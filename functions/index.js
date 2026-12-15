@@ -305,6 +305,7 @@ export const familyDeleted = onDocumentDeleted({ document: "households/{hid}", s
   await signOutAll(hid);
   await freeSpot(hid);
   await trialDoc(hid).delete();
+  await testerDoc(hid).delete();
   await db.doc(`households/${hid}/private/usage`).delete();
   // Its phones' notification addresses, which no phone can list.
   const addresses = await db.collection(`households/${hid}/notify`).get();
@@ -330,6 +331,15 @@ export const familyDeleted = onDocumentDeleted({ document: "households/{hid}", s
 const billingRef = (hid) => db.doc(`households/${hid}/private/billing`);
 const planDoc = (hid) => db.doc(`households/${hid}/billing/plan`);
 const trialDoc = (hid) => db.doc(`households/${hid}/billing/trial`);
+// A test family may subscribe before subscribing opens for everyone. Only
+// the owner writes the flag (admin/billing.mjs); a phone can only read it.
+const testerDoc = (hid) => db.doc(`households/${hid}/billing/tester`);
+async function subscribingOpen(hid) {
+  const cfg = await db.doc("config/billing").get();
+  if (cfg.exists && cfg.get("open") === true) return true;
+  const t = await testerDoc(hid).get();
+  return t.exists && t.get("on") === true;
+}
 
 async function freeWeekUsed(hid) {
   return (await trialDoc(hid).get()).exists;
@@ -407,7 +417,7 @@ export const billingCheckout = onCall({ ...CALL, secrets: [STRIPE_SECRET_KEY] },
   const interval = String((req.data && req.data.interval) || "");
   if (!INTERVALS.includes(interval)) throw new HttpsError("invalid-argument", "Pick monthly or yearly.");
   const price = stripePrices()[interval];
-  if (!price) throw new HttpsError("failed-precondition", "Subscribing is not open yet.");
+  if (!price || !(await subscribingOpen(hid))) throw new HttpsError("failed-precondition", "Subscribing is not open yet.");
   const plan = await planDoc(hid).get();
   if (plan.exists && plan.get("status") === "active") throw new HttpsError("failed-precondition", "Easy Mode is already paid for in this family.");
 

@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { phone, stored, noErrors, plannedFamily, betaConfig, billingOpen, billingCalls, planOf, BILLING } from "./helpers.mjs";
+import { phone, stored, noErrors, plannedFamily, betaConfig, billingOpen, billingTester, billingCalls, planOf, BILLING } from "./helpers.mjs";
 
 // Paying for Easy Mode on the website: Stripe's checkout page, the webhook
 // that turns Easy Mode on for the whole family, Stripe's portal to cancel,
@@ -172,6 +172,37 @@ test("when subscribing opens, the free beta ends: a beta family gets its free we
   await ana.click("#pay");
   await expect(ana.locator("#plusPlan")).toHaveText(/^Free until /);
   noErrors(ana);
+});
+
+test("before subscribing opens, only a test family can subscribe, and the server refuses everyone else", async ({ browser }) => {
+  await billingOpen(null);
+  const tested = await plannedFamily(browser);
+  const other = await plannedFamily(browser);
+  await expect(tested.ana.locator("#plusJoin")).toHaveText("Try Easy Mode");
+  await billingTester(tested.hid);
+  await tested.ana.click("#tab-manage");
+  await expect(tested.ana.locator("#plusMonth")).toBeVisible();
+  await expect(tested.ana.locator("#plusJoin")).toHaveCount(0);
+  await expect(other.ana.locator("#plusJoin")).toHaveText("Try Easy Mode");
+  await expect(other.ana.locator("#plusMonth")).toHaveCount(0);
+
+  // The other family cannot open a checkout page by asking the server itself.
+  const refused = await other.ana.evaluate(async (h) => {
+    try {
+      await firebase.functions().httpsCallable("billingCheckout")({ hid: h, interval: "month" });
+      return "opened";
+    } catch (e) { return e.message; }
+  }, other.hid);
+  expect(refused).toBe("Subscribing is not open yet.");
+
+  await tested.ana.click("#plusMonth");
+  await expect(tested.ana.locator("#trial")).toHaveText("7 days free");
+  await tested.ana.click("#pay");
+  await expect(tested.ana.locator("#plusPlan")).toHaveText(/^Free until /);
+  // Taking the test flag away leaves what it paid for.
+  await billingTester(tested.hid, false);
+  await expect(tested.ana.locator("#plusManage")).toBeVisible();
+  noErrors(tested.ana, other.ana);
 });
 
 test("until subscribing opens, Manage offers the free beta as before", async ({ browser }) => {

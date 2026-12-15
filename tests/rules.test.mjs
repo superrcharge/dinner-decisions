@@ -477,6 +477,23 @@ test("a family can see it has had its free week, and no phone can give it anothe
   await assertFails(getDoc(doc(mom, "households", HID, "billing", "other")));
 });
 
+test("a family can see it is a test family, and no phone can make it one", async () => {
+  await startBatch(as("mom"), "mom");
+  await startBatch(as("bob"), "bob", HID2, CODE2);
+  const TESTER = ["households", HID, "billing", "tester"];
+  const mom = as("mom");
+  // Being a test family lets it subscribe before everyone can.
+  await assertFails(setDoc(doc(mom, ...TESTER), { on: true }));
+  await assertFails(setDoc(doc(as("bob"), "households", HID2, "billing", "tester"), { on: true }));
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), ...TESTER), { on: true, since: NOW });
+  });
+  await assertSucceeds(getDoc(doc(mom, ...TESTER)));
+  await assertFails(getDoc(doc(as("bob"), ...TESTER)));
+  await assertFails(updateDoc(doc(mom, ...TESTER), { on: false }));
+  await assertFails(deleteDoc(doc(mom, ...TESTER)));
+});
+
 test("a stranger or another family cannot see or touch a family's Plus, stores or remembered products", async () => {
   await startBatch(as("mom"), "mom");
   await startBatch(as("bob"), "bob", HID2, CODE2);

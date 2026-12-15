@@ -238,6 +238,17 @@ export async function billingOpen(open) {
   if (!r.ok) throw new Error("billing config " + r.status);
 }
 
+// Marks a family as a test family, which may subscribe before subscribing
+// opens (admin/billing.mjs does this for real).
+export async function billingTester(hid, on = true) {
+  const r = await fetch(`${EMU}/households/${hid}/billing/tester`, {
+    method: on ? "PATCH" : "DELETE",
+    headers: { Authorization: "Bearer owner", "Content-Type": "application/json" },
+    body: on ? JSON.stringify({ fields: { on: { booleanValue: true } } }) : undefined
+  });
+  if (!r.ok) throw new Error("billing tester " + r.status);
+}
+
 // The pretend Stripe and Google Play (tests/fake-billing.mjs).
 export const BILLING = "http://127.0.0.1:5196";
 export const billingCalls = async () => (await fetch(BILLING + "/_calls")).json();

@@ -1939,6 +1939,7 @@
     openMeals: {},      // the meal whose ingredient panel is expanded, in Manage (one at a time)
     plus: null,         // billing/plan while the family has Easy Mode: { status, source, interval, until, renews, pastDue, trialUntil }
     billingOpen: false, // config/billing: whether families can subscribe yet
+    billingTester: false, // billing/tester: this family may subscribe before then
     freeWeekUsed: false, // billing/trial: the family has had its one free week
     stores: {},         // stores/<chain>: the store the family picked at each chain
     links: {},          // links/<chain>: true while the family is signed in to that store account
@@ -1984,7 +1985,7 @@
     return s || "meal";
   }
 
-  function rid() { return Math.random().toString(36).slice(2, 8); }
+  function rid() { return randomFrom("abcdefghijklmnopqrstuvwxyz0123456789", 6); }
 
   function nowIso() { return new Date().toISOString(); }
 
@@ -4397,6 +4398,7 @@
       b.delete(root.collection("private").doc("join"));
       b.delete(root.collection("billing").doc("plan"));
       b.delete(root.collection("billing").doc("trial"));
+      b.delete(root.collection("billing").doc("tester"));
       links.forEach(function (r) { b.delete(r); });
       b.delete(root);
       b.delete(root.collection("members").doc(uid));
@@ -5125,15 +5127,16 @@
     var on = hasPlus();
     var paid = on && S.plus.status === "active";
     var ready = on ? readyChains().length : 0;
-    var offer = !on && S.billingOpen ? payWay() : "";
-    var shown = [on, ready, S.billingOpen, S.freeWeekUsed, offer, paid ? JSON.stringify(S.plus) : "", PAY.returning].join("|");
+    var open = S.billingOpen || S.billingTester;
+    var offer = !on && open ? payWay() : "";
+    var shown = [on, ready, open, S.freeWeekUsed, offer, paid ? JSON.stringify(S.plus) : "", PAY.returning].join("|");
     if (plusShown === shown && box.innerHTML) return;
     plusShown = shown;
     if (!on) {
       box.innerHTML = '<p class="hint">Send the week&rsquo;s shopping list straight to your grocery store&rsquo;s cart, for pickup or delivery.' +
-        (S.billingOpen ? "" : " Free while it&rsquo;s being tested.") + "</p>" +
+        (open ? "" : " Free while it&rsquo;s being tested.") + "</p>" +
         (PAY.returning ? '<p class="hint plus-note" id="plusFinishing">Payment received. Easy Mode turns on in a moment.</p>' : "") +
-        (!S.billingOpen ? '<button class="btn btn-primary" id="plusJoin" type="button">Try Easy Mode</button>'
+        (!open ? '<button class="btn btn-primary" id="plusJoin" type="button">Try Easy Mode</button>'
           : offer ? '<p class="hint plus-terms" id="plusTerms">$2.99 a month or $24.99 a year, plus tax where it applies. ' +
               (S.freeWeekUsed ? "" : "A family&rsquo;s first 7 days are free. ") +
               "It renews automatically until you cancel. Cancel anytime under Manage Subscription here; Easy Mode stays on to the end of the time you paid for.</p>" +
@@ -6179,6 +6182,7 @@
     S.meId = null;
     S.plus = null;
     S.billingOpen = false;
+    S.billingTester = false;
     S.freeWeekUsed = false;
     S.stores = {};
     S.links = {};
@@ -6269,6 +6273,12 @@
       S.freeWeekUsed = snap.exists;
       render();
     }, function (e) { console.warn("free week subscription ended", e); lostAccess(e); }));
+
+    // A test family may subscribe before subscribing opens for everyone.
+    S.subs.push(root.collection("billing").doc("tester").onSnapshot(function (snap) {
+      S.billingTester = snap.exists && (snap.data() || {}).on === true;
+      render();
+    }, function (e) { console.warn("test family subscription ended", e); lostAccess(e); }));
 
     S.subs.push(db.collection("config").doc("billing").onSnapshot(function (snap) {
       S.billingOpen = snap.exists && (snap.data() || {}).open === true;
