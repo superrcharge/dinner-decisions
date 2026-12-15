@@ -8,6 +8,10 @@ This file is kept by hand: add to "Next" with every change a family would notice
 
 ## Next
 
+## 1.4 - December 15, 2026
+
+Start this week over, a sturdier Import a recipe, and paying for Easy Mode built in but switched off, for the website and both apps.
+
 ### Added
 - Paying for Easy Mode, built but switched off until subscribing opens: $2.99 a month or $24.99 a year for the whole family, the first 7 days free. On the website and in the iPhone app it opens Stripe's checkout page; in the Android app, Google Play's. Manage Subscription changes or cancels it, and deleting the family cancels it too. The free week is once per family, whichever way it subscribes. Until it opens, Manage offers the free beta as before; when it opens, the beta ends, and beta families get the same free week when they subscribe.
 
