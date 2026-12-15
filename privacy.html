@@ -412,12 +412,35 @@
          (STORE_PROVIDERS). If Walmart is still off, remove the Walmart
          sentences here and under "Who it goes to" until it is turned on. -->
 
-    <!-- PAID TIER: add "What we store for paid plans" here.
-         Likely: an email address for receipts and sign-in to the paid plan,
-         subscription status, and the payment record held by Stripe (Stripe
-         Managed Payments acts as merchant of record and collects card details
-         itself; we never see full card numbers). Say which of these are
-         optional and which are required to pay. -->
+    <!-- PAID TIER, DRAFT FOR THE ATTORNEY. Goes live the day subscribing
+         opens, with the matching drafts under "Who it goes to" and "What we
+         do not collect", and the effective date. This is what the server
+         stores (functions/index.js, "paying for Easy Mode"): the plan in
+         households/{hid}/billing/plan, the payment references in
+         households/{hid}/private/billing, whether the free week was used in
+         households/{hid}/billing/trial, and two lookup tables only the
+         server reads (billingCustomers, playPurchases: a hash of the Google
+         Play purchase token). No email, name, address or card detail is
+         stored by us; Stripe collects those on its own page.
+
+    <h3>For families that pay for Easy Mode</h3>
+    <p>When a family subscribes, we store:</p>
+    <dl class="data">
+      <div>
+        <dt>The family's plan</dt>
+        <dd>Whether Easy Mode is paid for, monthly or yearly, until when, whether it will renew, and whether a payment is late; and whether the family has had its one free week, kept as long as the family exists so it is not given twice.
+        Every phone in the family can see this, so every phone knows Easy Mode is on.</dd>
+      </div>
+      <div>
+        <dt>References to the payment</dt>
+        <dd>For a subscription bought on the website or in the iPhone app, the reference numbers Stripe gives the customer and the subscription.
+        For one bought in the Android app, the purchase token Google Play gives it.
+        Only our server can read these; we use them to check the subscription is paid, and to cancel it if the family is deleted.</dd>
+      </div>
+    </dl>
+    <p>We do not get your card number, name, email address or billing address.
+    Stripe or Google Play collects what it needs to take the payment, on its own page, under its own privacy policy.</p>
+    -->
 
     <h3>Kept only on your phone</h3>
     <p>The browser on each phone also remembers a few things in its own storage, so the app opens quickly and knows who you are: which family the phone joined, who is picking on it, whether the Manage tab is unlocked there, whether the “everyone has voted” notification is on there, and a copy of the family's lists.
@@ -446,6 +469,8 @@
       <li>No advertising, and no advertising or analytics tools of any kind.</li>
       <li>No location from your phone, and no contacts, photos, camera or microphone. Easy Mode asks for a ZIP code, which you type, only to find nearby stores.</li>
       <li>No payment details. The app is free.</li>
+      <!-- PAID TIER: becomes "No card numbers or billing details. Stripe and
+           Google Play take payments on their own pages, as described below." -->
       <li>No cookies used for tracking or advertising.</li>
     </ul>
     <p>The app's share and print buttons hand your plan or shopping list to your phone's own share sheet or printer.
@@ -510,11 +535,26 @@
         We do not earn a commission on these orders today.</dd>
       </div>
     </dl>
-    <!-- PAID TIER: add the payment processor (Stripe, as merchant of record
-         under Stripe Managed Payments) here. The stores a list can go to
-         (Kroger, Harris Teeter, Food 4 Less and Walmart) are already listed
-         just above, with exactly what is sent to each; keep that list to the
-         stores actually offered, and say there if one ever pays a commission. -->
+    <!-- PAID TIER, DRAFT FOR THE ATTORNEY. Goes live with the section above.
+         The stores a list can go to are listed just above; keep that list to
+         the stores actually offered, and say there if one ever pays a commission.
+
+    <p>When a family pays for <strong>Easy Mode</strong>, the payment goes to one of these, depending on where it subscribed:</p>
+    <dl class="data">
+      <div>
+        <dt>Stripe (Link), on the website and in the iPhone app</dt>
+        <dd>Subscribing opens a checkout page run by Stripe, which sells the subscription as the merchant of record.
+        Our server tells Stripe the price, and a reference number for the family so the payment can be matched to it; it sends nothing else about your family.
+        You give your card and email address to Stripe on its own page, and <a href="https://stripe.com/privacy">Stripe's privacy policy</a> and <a href="https://link.com/privacy">Link's privacy policy</a> apply to them.
+        Stripe tells our server when a subscription starts, renews, changes or ends.</dd>
+      </div>
+      <div>
+        <dt>Google Play, in the Android app</dt>
+        <dd>Subscribing opens Google Play's own purchase sheet, and <a href="https://policies.google.com/privacy">Google's privacy policy</a> applies to the payment.
+        The app gives Google Play the family's reference number so the purchase can be matched to it, and our server asks Google Play whether the subscription is paid.</dd>
+      </div>
+    </dl>
+    -->
     <p>We may also disclose information if the law requires it, such as a valid court order; if it is needed to protect someone's safety; or to a company that takes over Dinner Decisions, which would have to keep the promises in this policy.</p>
     <p>No other company is allowed to collect information about your activity on Dinner Decisions to follow you across other websites or apps.</p>
 

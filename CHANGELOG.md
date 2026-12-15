@@ -8,7 +8,11 @@ This file is kept by hand: add to "Next" with every change a family would notice
 
 ## Next
 
+### Added
+- Paying for Easy Mode, built but switched off until subscribing opens: $2.99 a month or $24.99 a year for the whole family, the first 7 days free. On the website and in the iPhone app it opens Stripe's checkout page; in the Android app, Google Play's. Manage Subscription changes or cancels it, and deleting the family cancels it too. The free week is once per family, whichever way it subscribes. Until it opens, Manage offers the free beta as before; when it opens, the beta ends, and beta families get the same free week when they subscribe.
+
 ### Changed
+- Manage: the "Start over" heading now reads "Start this week over", beside Clear this week's votes.
 - Website only: the Content Security Policy is now enforced rather than only reported, so the page runs only its own script and loads only from the addresses it uses.
 - Each phone notes the last day it opened the app, at most once a day, so old phones (a reinstall, a cleared browser) can be told apart from the ones a family really uses. The Privacy Policy says so under Dates and times and How long we keep it.
 

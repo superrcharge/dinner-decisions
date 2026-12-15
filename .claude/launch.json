@@ -4,7 +4,35 @@
     {
       "name": "local-site",
       "runtimeExecutable": "mise",
-      "runtimeArgs": ["x", "--", "npx", "firebase", "emulators:exec", "--only", "auth,firestore,functions", "--project", "demo-dinner-decisions", "node tests/serve.mjs 5180 & node tests/fake-recipes.mjs 5197 & wait"],
+      "runtimeArgs": [
+        "x",
+        "--",
+        "npx",
+        "firebase",
+        "emulators:exec",
+        "--only",
+        "auth,firestore,functions",
+        "--project",
+        "demo-dinner-decisions",
+        "node tests/serve.mjs 5180 & node tests/fake-recipes.mjs 5197 & wait"
+      ],
+      "port": 5180
+    },
+    {
+      "name": "local-pay",
+      "runtimeExecutable": "mise",
+      "runtimeArgs": [
+        "x",
+        "--",
+        "npx",
+        "firebase",
+        "emulators:exec",
+        "--only",
+        "auth,firestore,functions",
+        "--project",
+        "demo-dinner-decisions",
+        "node -e \"for (const [f, p] of [['serve.mjs','5180'],['fake-billing.mjs','5196'],['fake-kroger.mjs','5198'],['fake-walmart.mjs','5199'],['fake-recipes.mjs','5197']]) require('child_process').spawn(process.execPath, ['tests/' + f, p], { stdio: 'inherit' })\""
+      ],
       "port": 5180
     }
   ]

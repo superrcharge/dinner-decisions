@@ -6,7 +6,7 @@
 // side.
 
 import { test, expect } from "@playwright/test";
-import { phone, startFamily, joinWith, addMe, pick, seed, stored, acct, betaConfig, noInternet, addresses, sentTo, listValues, noErrors } from "./helpers.mjs";
+import { phone, startFamily, joinWith, addMe, pick, seed, stored, acct, betaConfig, noInternet, addresses, sentTo, listValues, noErrors, billingOpen, billingCalls, playPurchase, planOf } from "./helpers.mjs";
 
 const IPHONE_UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148";
 
@@ -72,6 +72,26 @@ function fakeNative(o) {
       print: async (x) => {
         log("print", { name: x.name, printing: document.body.classList.contains("printing"),
           items: [...document.querySelectorAll("#printSheet li span:first-child")].map((e) => e.textContent) });
+      }
+    };
+  }
+  // Google Play's purchase sheet (Android). It hands back the purchase
+  // token a test has made out at the pretend Play (playPurchase), or is
+  // closed without buying.
+  if (o.platform !== "ios" && !o.noPurchases) {
+    fakes.NativePurchases = {
+      // Each base plan with and without the free week, as Play lists them.
+      getProducts: async () => ({
+        products: ["monthly", "yearly"].flatMap((plan) => [
+          { identifier: plan, planIdentifier: "easy_mode", offerId: null, offerToken: "offer-" + plan },
+          { identifier: plan, planIdentifier: "easy_mode", offerId: "free-trial", offerToken: "offer-" + plan + "-free-trial" }
+        ])
+      }),
+      purchaseProduct: async (x) => {
+        log("purchase", x);
+        const token = localStorage.getItem("test.playToken");
+        if (!token) { const e = new Error("User cancelled the purchase"); e.code = "USER_CANCELLED"; throw e; }
+        return { transactionId: token, purchaseToken: token, productIdentifier: x.productIdentifier };
       }
     };
   }
@@ -663,4 +683,157 @@ test("an app built without the phone's notifications shows no switch", async ({ 
   await expect(old.locator("#notifyRow")).toBeHidden();
   await expect(old.locator("#notifyNote")).toBeHidden();
   noErrors(old);
+});
+
+/* ---------------- paying for Easy Mode in the apps ---------------- */
+
+// The record the server keeps once a family has had its free week.
+async function usedFreeWeek(hid) {
+  const r = await fetch(`http://127.0.0.1:8181/v1/projects/demo-dinner-decisions/databases/(default)/documents/households/${hid}/billing/trial`, {
+    method: "PATCH",
+    headers: { Authorization: "Bearer owner", "Content-Type": "application/json" },
+    body: JSON.stringify({ fields: { used: { booleanValue: true }, source: { stringValue: "stripe" } } })
+  });
+  if (!r.ok) throw new Error("trial " + r.status);
+}
+
+// A plan as the server writes it once a payment is confirmed.
+async function paidAs(hid, source) {
+  const until = new Date(Date.now() + 20 * 86400000).toISOString();
+  const r = await fetch(`http://127.0.0.1:8181/v1/projects/demo-dinner-decisions/databases/(default)/documents/households/${hid}/billing/plan`, {
+    method: "PATCH",
+    headers: { Authorization: "Bearer owner", "Content-Type": "application/json" },
+    body: JSON.stringify({ fields: {
+      status: { stringValue: "active" }, source: { stringValue: source }, interval: { stringValue: "month" }, until: { stringValue: until },
+      renews: { booleanValue: true }, pastDue: { booleanValue: false }, trialUntil: { stringValue: "" }
+    } })
+  });
+  if (!r.ok) throw new Error("plan " + r.status);
+}
+
+// A family started in the app, with subscribing open.
+async function payingFamily(browser, opts) {
+  await billingOpen(true);
+  const ana = await appPhone(browser, opts);
+  await noInternet(ana);
+  await startFamily(ana, "The Riveras", "Ana");
+  await ana.click("#tab-manage");
+  const hid = await ana.evaluate(() => localStorage.getItem("dinner.householdId"));
+  return { ana, hid };
+}
+
+test.describe("paying for Easy Mode in the apps", () => {
+  test.afterEach(() => billingOpen(null));
+
+  test("the Android app buys through Google Play: the purchase is made out to the family, checked by the server, and managed in Play", async ({ browser }) => {
+    const { ana, hid } = await payingFamily(browser);
+    await expect(ana.locator("#plusMonth")).toHaveText("Subscribe Monthly - $2.99");
+
+    // Closing Play's sheet without buying: nothing happens, and no error.
+    await ana.click("#plusYear");
+    await expect(ana.locator("#plusYear")).toHaveText("Subscribe Yearly - $24.99");
+    await expect(ana.locator("#plusError")).toHaveText("");
+    expect(await planOf(hid)).toBeNull();
+
+    // The family has not had its free week, so Play is asked for the yearly
+    // plan with it.
+    await expect(ana.locator("#plusTerms")).toContainText("Your first 7 days are free.");
+    const token = "play-token-" + hid;
+    await playPurchase(token, hid, "yearly", "free-trial");
+    await ana.evaluate((t) => localStorage.setItem("test.playToken", t), token);
+    await ana.click("#plusYear");
+    await expect(ana.locator("#plusPlan")).toHaveText(/^Free until \w+ \d+, then billed yearly\.$/);
+    expect((await calls(ana, "purchase")).pop()).toEqual({
+      productIdentifier: "easy_mode", planIdentifier: "yearly", offerToken: "offer-yearly-free-trial", productType: "subs", appAccountToken: hid, autoAcknowledgePurchases: false
+    });
+    expect(await stored(`households/${hid}/billing/trial`)).not.toBeNull();
+    expect(await planOf(hid)).toEqual({ status: "active", source: "play", interval: "year", renews: true });
+    // The server acknowledged it, or Play would refund it after three days.
+    expect((await billingCalls()).acknowledged).toContain(token);
+
+    // Managed in Google Play's own subscriptions page.
+    await ana.context().route("https://play.google.com/**", (r) => r.fulfill({ status: 200, contentType: "text/html", body: "<title>Play</title>" }));
+    await ana.click("#plusManage");
+    await expect.poll(async () => (await calls(ana, "browserOpen")).pop()).toEqual({
+      url: "https://play.google.com/store/account/subscriptions?sku=easy_mode&package=app.dinnerdecisions"
+    });
+
+    // The same purchase cannot be claimed by another family.
+    const { ana: eve } = await payingFamily(browser);
+    await eve.evaluate((t) => localStorage.setItem("test.playToken", t), token);
+    await eve.click("#plusMonth");
+    await expect(eve.locator("#plusError")).toHaveText("That purchase belongs to another family.");
+    noErrors(ana, eve);
+  });
+
+  test("a family that has had its free week, here on the website, is not offered another in Google Play", async ({ browser }) => {
+    const { ana, hid } = await payingFamily(browser);
+    await usedFreeWeek(hid);
+    await expect(ana.locator("#plusTerms")).not.toContainText("free");
+    await expect(ana.locator("#plusMonth")).toHaveText("Subscribe Monthly - $2.99");
+    const token = "play-token-" + hid;
+    await playPurchase(token, hid);
+    await ana.evaluate((t) => localStorage.setItem("test.playToken", t), token);
+    await ana.click("#plusMonth");
+    await expect(ana.locator("#plusPlan")).toHaveText(/^Renews monthly on /);
+    expect((await calls(ana, "purchase")).pop().offerToken).toBe("offer-monthly");
+    noErrors(ana);
+  });
+
+  test("a second free week bought around the page is refused and cancelled by the server", async ({ browser }) => {
+    const { ana, hid } = await payingFamily(browser);
+    await usedFreeWeek(hid);
+    // As if the app had been changed to ask Play for the free week anyway.
+    const token = "play-token-" + hid;
+    await playPurchase(token, hid, "monthly", "free-trial");
+    const refused = await ana.evaluate(async (a) => {
+      try {
+        await firebase.functions().httpsCallable("playVerify")(a);
+        return "on";
+      } catch (e) { return e.message; }
+    }, { hid, token });
+    expect(refused).toBe("This family has had its free week. Subscribe without it in Manage.");
+    expect(await planOf(hid)).toBeNull();
+    expect((await billingCalls()).playCancelled).toContain(token);
+    noErrors(ana);
+  });
+
+  test("an Android app built before Google Play billing does not offer to subscribe", async ({ browser }) => {
+    const { ana } = await payingFamily(browser, { noPurchases: true });
+    await expect(ana.locator("#plusUpdate")).toHaveText("Update Dinner Decisions to subscribe in this app.");
+    await expect(ana.locator("#plusMonth")).toHaveCount(0);
+    noErrors(ana);
+  });
+
+  test("the iPhone app opens Stripe's checkout, laid out for a phone that came from an app", async ({ browser }) => {
+    const { ana, hid } = await payingFamily(browser, { platform: "ios" });
+    await ana.click("#plusMonth");
+    await expect(ana.locator("#price")).toHaveText("$2.99 a month");
+    const session = (await billingCalls()).sessions.filter((x) => x.params.client_reference_id === hid).pop();
+    expect(session.params.origin_context).toBe("mobile_app");
+    await ana.click("#pay");
+    await expect(ana.locator("#plusPlan")).toHaveText(/^Free until /);
+    await expect(ana.locator("#plusManage")).toBeVisible();
+    noErrors(ana);
+  });
+
+  test("a subscription bought in one place says where to manage it in the others", async ({ browser }) => {
+    // Bought on the website (Stripe), seen in the Android app.
+    const { ana, hid } = await payingFamily(browser);
+    await paidAs(hid, "stripe");
+    await expect(ana.locator("#plusPlan")).toHaveText(/^Renews monthly on /);
+    await expect(ana.locator("#plusManage")).toHaveCount(0);
+    await expect(ana.locator("#plusElsewhere")).toHaveText("This subscription was bought on dinnerdecisions.app. Change or cancel it there, under Manage.");
+
+    // Bought in the Android app (Google Play), seen on the website.
+    const web = await phone(browser);
+    await noInternet(web);
+    await startFamily(web, "The Okafors", "Ada");
+    await web.click("#tab-manage");
+    const other = await web.evaluate(() => localStorage.getItem("dinner.householdId"));
+    await paidAs(other, "play");
+    await expect(web.locator("#plusManage")).toHaveCount(0);
+    await expect(web.locator("#plusElsewhere")).toHaveText("This subscription was bought through Google Play. Change or cancel it in Google Play on the Android phone that bought it.");
+    noErrors(ana, web);
+  });
 });

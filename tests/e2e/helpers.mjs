@@ -224,3 +224,41 @@ export async function connectAccount(page, chain, chainName, zip, storeName) {
 export function noErrors(...pages) {
   for (const p of pages) expect(p.errors, "script errors on the page").toEqual([]);
 }
+
+/* ---- paying for Easy Mode ---- */
+
+// Subscribing opens with config/billing; until then Manage offers the beta.
+// null takes the switch away again.
+export async function billingOpen(open) {
+  const r = await fetch(EMU + "/config/billing", {
+    method: open === null ? "DELETE" : "PATCH",
+    headers: { Authorization: "Bearer owner", "Content-Type": "application/json" },
+    body: open === null ? undefined : JSON.stringify({ fields: { open: { booleanValue: open } } })
+  });
+  if (!r.ok) throw new Error("billing config " + r.status);
+}
+
+// Marks a family as a test family, which may subscribe before subscribing
+// opens (admin/billing.mjs does this for real).
+export async function billingTester(hid, on = true) {
+  const r = await fetch(`${EMU}/households/${hid}/billing/tester`, {
+    method: on ? "PATCH" : "DELETE",
+    headers: { Authorization: "Bearer owner", "Content-Type": "application/json" },
+    body: on ? JSON.stringify({ fields: { on: { booleanValue: true } } }) : undefined
+  });
+  if (!r.ok) throw new Error("billing tester " + r.status);
+}
+
+// The pretend Stripe and Google Play (tests/fake-billing.mjs).
+export const BILLING = "http://127.0.0.1:5196";
+export const billingCalls = async () => (await fetch(BILLING + "/_calls")).json();
+// A Google Play purchase the pretend Play will vouch for, made out to a family.
+export const playPurchase = (token, hid, basePlan = "monthly", offerId = "") =>
+  fetch(BILLING + "/_play", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token, hid, basePlan, offerId }) });
+export async function planOf(hid) {
+  const d = await stored(`households/${hid}/billing/plan`);
+  if (!d) return null;
+  const f = d.fields;
+  if (f.status.stringValue === "beta") return { status: "beta" };
+  return { status: f.status.stringValue, source: f.source.stringValue, interval: f.interval.stringValue, renews: f.renews.booleanValue };
+}

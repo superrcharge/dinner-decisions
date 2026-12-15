@@ -264,7 +264,48 @@ After the builds are installed from TestFlight and Play internal testing:
 2. On the Shopping tab, the cart button matches the list to Walmart products; Open Walmart Cart opens Walmart's app or site.
 3. If it answers "That did not work.", look at the Easy Mode function's log in the Firebase console: "Unauthenticated" means the phone's pass was refused, so check steps 1 to 4.
 
-## Release signing
+## Paying for Easy Mode (Dec 14, 2026)
+
+Picked Dec 14, 2026: Stripe on the website, the iPhone app links out to the same Stripe page, Google Play billing in the Android app.
+Built and tested against a pretend Stripe and Google Play (`tests/fake-billing.mjs`); nothing is switched on, and a deploy changes nothing a family sees until step 9 below.
+
+### What was built
+
+| Part | Where | State |
+|---|---|---|
+| Stripe checkout and portal | `billingCheckout`, `billingPortal` in `functions/index.js`; `functions/billing.js` | Subscription mode, one price per interval, 7 days free unless the family has had its free week, the family's id on the session and the subscription, Stripe Managed Payments on, `origin_context=mobile_app` from the iPhone app. A second checkout closes the first; a family that already pays is refused |
+| Stripe webhook | `stripeWebhook` | Checks Stripe's signature (5-minute window), then fetches the subscription again rather than trusting the event, so events out of order are harmless. A second live subscription for the same family is cancelled and logged for a refund |
+| Google Play | `playVerify`, `playNotify`; `@capgo/native-purchases` 8.11 (Android only: `ios.includePlugins` in `capacitor.config.json`) | The purchase is made out to the family (`obfuscatedExternalAccountId`), checked with Google Play by the server, acknowledged by the server, and claimed by one family only. Play's real-time notifications keep it current |
+| The free week | `households/{hid}/billing/trial`, written by the server the first time a family subscribes by any route; every phone in the family reads it | One free week per family, ever: Stripe's checkout leaves it out, the Android app buys Play's plan without the `free-trial` offer, and the page stops promising it. Play's own "new customer" rule knows the Google account, not the family, so the page picks the offer |
+| The plan | `households/{hid}/billing/plan` (every phone reads it); `private/billing`, `billingCustomers`, `playPurchases` (server only) | One plan per family, from whichever store it was bought in. A paid family cannot use Leave Easy Mode; deleting the family cancels the subscription |
+| The page | `renderPlus()`, `subscribe()`, `buyOnPlay()`, `manageSubscription()` in `index.html` | The price, renewal and cancel terms right above Subscribe Monthly and Subscribe Yearly. Back from Stripe (`#plus=done`, `#plus=cancel`, `#plus=manage`), Manage opens; the Apple link file claims those so the iPhone app opens |
+| The switch | `config/billing` `{open: true}` (written from the Firebase console) | Off: Manage offers the free beta as before, and checkout is refused while the prices are unset. Turning it on ends the beta (`billingOpened`): each beta family is signed out of its store accounts and its free Easy Mode ends, keeping the stores it picked, and `joinPlusBeta` refuses from then on |
+| Terms and Privacy | `terms.html`, `privacy.html` | Drafted in comments marked "PAID TIER, DRAFT FOR THE ATTORNEY"; not shown until go-live |
+| Tests | `tests/e2e/pay.spec.mjs`, the "paying for Easy Mode in the apps" block of `tests/e2e/app.spec.mjs`, `functions/test/billing.test.js`, `tests/app-billing.test.mjs`, `tests/rules.test.mjs` | Pass |
+
+### Going live
+
+In this order. Steps 1 to 3 are Mike's alone (accounts, bank details, terms screens).
+
+| # | What | Where | Why |
+|---|---|---|---|
+| 1 | A business bank account for the LLC | The bank | Both Stripe and Google pay out to it |
+| 2 | A Stripe account for Dinner Decisions LLC, then apply for **Managed Payments** (Settings, Managed Payments) | dashboard.stripe.com | Stripe as merchant of record collects and files sales tax in every state. Its fee is 3.5% on top of card processing and Billing's 0.7% |
+| 3 | Google Play payments profile (Setup, Payments profile), with the bank account and the W-9 | Play Console | Play will not make a subscription product or pay out without it |
+| 4 | Stripe product "Dinner Decisions: Easy Mode", tax code `txcd_10103000`, prices $2.99 monthly and $24.99 yearly | Stripe dashboard, live mode | The ids go in step 6 |
+| 5 | Stripe webhook endpoint `https://us-central1-dinner-decisions-6af97.cloudfunctions.net/stripeWebhook`, events `checkout.session.completed`, `customer.subscription.created`, `.updated`, `.deleted`, `invoice.paid`, `invoice.payment_failed`; the customer portal turned on with cancel at period end | Stripe dashboard, done Dec 14, 2026: endpoint "Dinner Decisions server"; the portal cancels at period end, switches monthly and yearly (yearly to monthly at period end) and keeps a free week through a switch | The webhook is how a payment turns Easy Mode on |
+| 6 | `firebase functions:secrets:set STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` (the restricted live key and the endpoint's signing secret). `STRIPE_PRICE_MONTH` and `STRIPE_PRICE_YEAR` are already in `functions/.env` (Dec 14, 2026) | This PC | **The functions deploy fails until both secrets exist**, so set them (or placeholders) before the next `mise run functions-deploy` after this change |
+| 7 | Google Play: a build with the billing library on a track, then subscription `easy_mode` with base plans `monthly` ($2.99) and `yearly` ($24.99), and on each an offer `free-trial`: a 7-day free phase, eligibility "Developer determined" (the app offers it only to a family that has not had its free week) | Play Console, Monetize, Subscriptions | The ids are in `index.html` (`PLAY_PRODUCT`, `PLAY_PLANS`) |
+| 8 | Play's server access: invite the Functions service account in Users and permissions with "View financial data" and "Manage orders and subscriptions"; make Pub/Sub topic `play-billing`, grant `google-play-developer-notifications@system.gserviceaccount.com` Publisher, and set it under Monetize, Monetization setup | Play Console, Google Cloud | `playVerify` reads and acknowledges purchases; the topic keeps renewals and cancels current |
+| 9 | The attorney's review of the Terms and Privacy drafts; put them live with a new effective date; then `config/billing` `{open: true}` | The pages, Firestore | This is the day families can pay |
+| 10 | Nothing to do for the beta families: decided Dec 14, 2026 that they get the same one free week as everyone, and opening ends the beta by itself | | Beta families have not used their free week, so their first subscription has it |
+
+### Risks to watch
+
+- Apple: in the US an app may link out to its own checkout with no entitlement and, for now, no commission. Guideline 3.1.1 may still ask that In-App Purchase be offered beside the link; if review says so, add it at 15% (small business rate). The Supreme Court hears Apple's appeal on Jan 11, 2027, and Apple has asked for a fee of up to 15% on linked purchases.
+- Google: linking out from the Android app would need Google's program and costs 10% of a subscription, against 15% for Play billing with its fees; Play billing also needs no extra enrollment, so it stays.
+- Not proven on a real iPhone: that `location.href` to Stripe's page leaves the app for Safari, and that `#plus=done` brings it back to the app.
+
 
 Google Play signs the app people install with its own key (Play App Signing); we sign each upload with an **upload key**.
 

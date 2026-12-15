@@ -11,7 +11,7 @@
     "test:live": "firebase projects:list && playwright test --config playwright.live.config.mjs",
     "test:functions": "npm --prefix functions test",
     "functions:deploy": "firebase deploy --only functions",
-    "test:app": "node --test --test-concurrency=1 tests/app-build.test.mjs tests/app-links.test.mjs tests/app-notify.test.mjs tests/app-easy-mode.test.mjs tests/site-headers.test.mjs tests/check-release.test.mjs",
+    "test:app": "node --test --test-concurrency=1 tests/app-build.test.mjs tests/app-links.test.mjs tests/app-notify.test.mjs tests/app-easy-mode.test.mjs tests/app-billing.test.mjs tests/site-headers.test.mjs tests/check-release.test.mjs",
     "app:build": "node scripts/build-app.mjs && cap sync"
   },
   "devDependencies": {
@@ -30,6 +30,7 @@
     "@capacitor/share": "^8.0.3",
     "@capacitor/splash-screen": "^8.0.2",
     "@capawesome/capacitor-age-signals": "^0.5.2",
+    "@capgo/native-purchases": "^8.11.2",
     "@firebase/rules-unit-testing": "^5.0.2",
     "@playwright/test": "^1.65.2",
     "firebase": "^12.19.0",
@@ -37,11 +38,22 @@
     "firebase-web-compat": "npm:firebase@10.14.1"
   },
   "overrides": {
-    "@firebase/auth": { "undici": "^6.29.2" },
-    "@firebase/auth-compat": { "undici": "^6.29.2" },
-    "@firebase/firestore": { "undici": "^6.29.2", "@grpc/grpc-js": "^1.14.7" },
-    "@firebase/functions": { "undici": "^6.29.2" },
-    "@firebase/storage": { "undici": "^6.29.2" },
+    "@firebase/auth": {
+      "undici": "^6.29.2"
+    },
+    "@firebase/auth-compat": {
+      "undici": "^6.29.2"
+    },
+    "@firebase/firestore": {
+      "undici": "^6.29.2",
+      "@grpc/grpc-js": "^1.14.7"
+    },
+    "@firebase/functions": {
+      "undici": "^6.29.2"
+    },
+    "@firebase/storage": {
+      "undici": "^6.29.2"
+    },
     "gaxios@6": {
       "uuid": "^11.1.1"
     }
